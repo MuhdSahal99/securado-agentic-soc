@@ -18,4 +18,4 @@ See `docs/architecture.md`. Decisions live in `docs/decisions/`,
 open work in `docs/backlog.md`.
 
 ## Status
-Phase 1 (Foundation) in progress.
+Phase 1 (Foundation) complete. Phase 2 (harness core) is next.

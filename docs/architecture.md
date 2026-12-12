@@ -1,0 +1,59 @@
+# Architecture
+
+Securado's agentic layer runs governed, auditable, resumable investigations.
+**Agent = Model + Harness**: the model reasons; the harness decides what the
+model sees, which tools exist, what is allowed, when to stop and what is
+recorded. The build spec is the source of truth; this page tracks what exists.
+
+## Layers
+
+```
+          alerts / analysts
+                 |
+        Agentic Gateway  (create / cancel / inspect runs, quotas)      Phase 3
+                 |
+          Orchestrator  -> roles: triage, investigation,               Phase 5
+                 |                 verdict validation, communication
+              Harness loop  (context, guards, policy, budgets,          Phase 2
+                 |           checkpoints, termination)
+        +--------+---------+
+   LLM Gateway        Tool Gateway / MCP Gateway                        Phase 3-4
+        |                  |
+   LLMClient          tools -> RiskPulse, SIEM, EDR, CTI ...
+   (FakeLLM, Bedrock)
+
+   cross-cutting: common/ (ids, clock, errors, settings, tenancy, redaction)
+                  contracts/ (versioned Pydantic records)
+                  audit/ (per-tenant hash chain)
+```
+
+## Built in Phase 1 (foundation)
+
+| Package | What it gives later phases |
+|---|---|
+| `common/ids.py` | Prefixed ULIDs (`run_`, `tsk_`, `apr_` ...) via injectable `IdFactory` |
+| `common/clock.py` | `Clock` protocol; `FrozenClock` for deterministic tests |
+| `common/errors.py` | Retryable vs terminal taxonomy; unknown = terminal |
+| `common/settings.py` | `SECURADO_*` env settings; Bedrock region pin, cross-region blocked |
+| `common/tenancy.py` | Explicit `TenantContext`; fail-closed `require_tenant`; scoped keys |
+| `common/redaction.py` | Secret/PII scrubbing before data leaves the boundary |
+| `common/canonical.py` | Canonical JSON + SHA-256 used by args hashes and audit |
+| `contracts/` | Envelope (id, tenant, schema_version, UTC time), Incident, CaseRef, EvidenceRef, Hypothesis, Task/Budget, Run state machine + fencing, ToolCall/ToolResult, ApprovalRequest, ActionRecord, AuditEvent |
+| `audit/` | Hash chain, `verify_chain`, in-memory and Postgres sinks (DB-enforced append-only) |
+| `gateways/llm/` | `LLMClient` protocol and scripted `FakeLLM` |
+| `riskpulse_client/` | `RiskPulseClient` protocol and tenant-scoped idempotent mock |
+
+## Key rules (see CLAUDE.md)
+
+1. The model proposes; only the policy engine allows. Default deny.
+2. RiskPulse owns case truth; we keep `CaseRef` pointers and execution state.
+3. No bypass of gateways, even in tests: fakes sit behind the real interfaces.
+4. `tenant_id` everywhere; another tenant's data looks like missing data.
+5. Every run is bounded (`Budget`) and fenced (`Run.fencing_token`).
+6. Tool output, evidence and notes are untrusted data.
+
+## Decisions
+
+See `docs/decisions/`:
+ADR-0001 durable executor, ADR-0002 ids and time injection,
+ADR-0003 audit hash chain, ADR-0004 LLM data residency.

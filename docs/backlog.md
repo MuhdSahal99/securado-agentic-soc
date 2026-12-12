@@ -1,0 +1,35 @@
+# Backlog
+
+Every TODO in code must have an entry here. Grouped by the phase that owns it.
+
+## Needs an owner decision
+- **B-001** Compliance sign-off for Bedrock in `us-east-1` (outside Oman). Until then, no real tenant data to the model. (ADR-0004)
+- **B-002** RiskPulse API: OpenAPI spec and sandbox access for the real adapter.
+- **B-003** Hypothesis Engine contract: final schema.
+- **B-004** Approver identities (SSO / IdP) and approval notification channel (Slack, Teams, email).
+- **B-005** First real SIEM, EDR and CTI sources.
+- **B-006** Deployment model: single-tenant dedicated vs shared control plane.
+- **B-007** Audit retention and export format (SIEM export, WORM storage).
+
+## Phase 2: harness core
+- **B-101** `DurableExecutor` interface and Postgres implementation (checkpoints, leases); persists `Run` and its fencing token. (ADR-0001)
+- **B-102** Policy engine (default deny, YAML rules, matched-rule logging, property tests).
+- **B-103** Budgets: per-run and per-tenant enforcement using `Budget`; Decimal cost accounting.
+- **B-104** Tracing and structured logging (OpenTelemetry, structlog) wired with tenant and run ids.
+
+## Phase 3: gateways
+- **B-201** LLM Gateway around `LLMClient`: redaction, retries with backoff, fallback, hash-only logging.
+- **B-202** Bedrock adapter, using the region pin and cross-region guard in `Settings`.
+- **B-203** Tool Gateway and registry from `configs/tools/*.yaml`.
+
+## Phase 6: hardening
+- **B-501** Real migration tool for Postgres schemas (today: idempotent `ensure_schema`).
+- **B-502** Connection pooling for Postgres sinks (today: one connection per call).
+- **B-503** Periodic `verify_chain` job and alerting on a broken audit chain.
+
+## Phase 7: real integrations
+- **B-601** Real RiskPulse adapter, mapping RiskPulse fields and statuses only inside `riskpulse_client/`.
+
+## Developer experience
+- **B-901** Optional `.env` loading for local runs (settings read the process environment only today).
+- **B-902** `make eval` target (Phase 6 evals).
