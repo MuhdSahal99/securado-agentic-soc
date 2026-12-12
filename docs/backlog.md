@@ -15,7 +15,9 @@ Every TODO in code must have an entry here. Grouped by the phase that owns it.
 - **B-101** `DurableExecutor` interface and Postgres implementation (checkpoints, leases); persists `Run` and its fencing token. (ADR-0001)
 - **B-102** Policy engine (default deny, YAML rules, matched-rule logging, property tests).
 - **B-103** Budgets: per-run and per-tenant enforcement using `Budget`; Decimal cost accounting.
-- **B-104** Tracing and structured logging (OpenTelemetry, structlog) wired with tenant and run ids.
+- **B-104** Tracing and structured logging (OpenTelemetry, structlog) wired with tenant and run ids. Done in Phase 2 Batch 1 (ADR-0006); metrics follow in Phase 3.
+- **B-105** Deploy self-hosted Langfuse (v3) in the Oman environment and set `SECURADO_OTEL_*` and `SECURADO_LANGFUSE_*` for each service. (ADR-0006)
+- **B-106** OpenTelemetry metrics (run latency, steps, cost, tool error rate, approval wait, queue age, stalled tasks).
 
 ## Phase 3: gateways
 - **B-201** LLM Gateway around `LLMClient`: redaction, retries with backoff, fallback, hash-only logging.

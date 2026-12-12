@@ -5,9 +5,13 @@ description = "Governed agentic SOC layer: harness, orchestrator, gateways"
 requires-python = ">=3.12,<3.13"
 readme = "README.md"
 dependencies = [
+  "opentelemetry-api>=1.27,<2",
+  "opentelemetry-exporter-otlp-proto-http>=1.27,<2",
+  "opentelemetry-sdk>=1.27,<2",
   "pydantic>=2.7,<3",
   "pydantic-settings>=2.3,<3",
   "python-ulid>=2.7,<3",
+  "pyyaml>=6.0,<7",
   "structlog>=24.1",
 ]
 
@@ -21,6 +25,7 @@ dev = [
   "hypothesis>=6.100",
   "ruff>=0.6",
   "mypy>=1.11",
+  "types-pyyaml>=6.0",
 ]
 
 [build-system]

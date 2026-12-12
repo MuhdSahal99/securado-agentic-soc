@@ -33,6 +33,11 @@ class RiskPulseMode(StrEnum):
     REAL = "real"
 
 
+class TraceExporter(StrEnum):
+    NONE = "none"
+    OTLP = "otlp"
+
+
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_prefix="SECURADO_", extra="ignore", frozen=True)
 
@@ -48,6 +53,13 @@ class Settings(BaseSettings):
     bedrock_allow_cross_region: bool = False
     llm_capture_full_prompts: bool = False
 
+    # Tracing (ADR-0006): OpenTelemetry, exported over OTLP/HTTP to Langfuse.
+    otel_exporter: TraceExporter = TraceExporter.NONE
+    otel_service_name: str = "securado-agentic"
+    otel_endpoint: str | None = None
+    langfuse_public_key: str | None = None
+    langfuse_secret_key: SecretStr | None = None
+
     riskpulse_mode: RiskPulseMode = RiskPulseMode.MOCK
     riskpulse_base_url: str | None = None
     riskpulse_token: SecretStr | None = None
@@ -59,6 +71,9 @@ class Settings(BaseSettings):
         "bedrock_model_id",
         "riskpulse_base_url",
         "riskpulse_token",
+        "otel_endpoint",
+        "langfuse_public_key",
+        "langfuse_secret_key",
         mode="before",
     )
     @classmethod
@@ -75,9 +90,17 @@ class Settings(BaseSettings):
             self.riskpulse_base_url and self.riskpulse_token
         ):
             raise ValueError("riskpulse_mode=real needs riskpulse_base_url and riskpulse_token")
+        if self.otel_exporter is TraceExporter.OTLP:
+            self._check_otlp()
         if self.env is Environment.PROD and self.llm_provider is LLMProvider.FAKE:
             raise ValueError("env=prod cannot use the fake LLM provider")
         return self
+
+    def _check_otlp(self) -> None:
+        if not self.otel_endpoint or not self.otel_endpoint.startswith(("http://", "https://")):
+            raise ValueError("otel_exporter=otlp needs an http(s) otel_endpoint")
+        if bool(self.langfuse_public_key) != bool(self.langfuse_secret_key):
+            raise ValueError("set both langfuse_public_key and langfuse_secret_key, or neither")
 
     def _check_bedrock(self) -> None:
         if not self.bedrock_region or not _REGION_RE.match(self.bedrock_region):
