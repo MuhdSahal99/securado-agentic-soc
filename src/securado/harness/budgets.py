@@ -10,6 +10,7 @@ import threading
 from datetime import date, datetime
 from decimal import Decimal
 from enum import StrEnum
+from typing import Protocol
 
 from pydantic import Field
 
@@ -95,6 +96,12 @@ class PriceTable(Contract):
 class TenantLimits(Contract):
     max_tokens_per_day: int = Field(ge=1)
     max_cost_usd_per_day: Decimal = Field(ge=0)
+
+
+class TenantLedger(Protocol):
+    def check(self, tenant_id: str, at: datetime) -> None: ...
+
+    def charge(self, tenant_id: str, at: datetime, *, tokens: int, cost_usd: Decimal) -> None: ...
 
 
 class InMemoryTenantLedger:

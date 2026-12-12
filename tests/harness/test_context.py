@@ -24,7 +24,7 @@ CTX = TenantContext(tenant_id="acme", actor_id="agent", actor_kind=ActorKind.AGE
 OTHER = TenantContext(tenant_id="globex", actor_id="agent", actor_kind=ActorKind.AGENT)
 SPECS = tuple(
     ToolSpec(name=n, description="d", input_schema={"type": "object"})
-    for n in ("evidence.query", "response.isolate_host")
+    for n in ("evidence.query", "ml.score")
 )
 
 
@@ -181,7 +181,7 @@ def test_cross_tenant_inputs_rejected(ids, clock, empty_state, task, profile):
 def test_role_profile_loading(tmp_path, profile):
     assert profile.role is Role.INVESTIGATION
     assert profile.allows_tool("case.add_note")
-    assert not profile.allows_tool("response.isolate_host")
+    assert not profile.allows_tool("ml.score")
     bad = tmp_path / "bad.yaml"
     bad.write_text(
         "role: investigation\nversion: '1'\nsystem_prompt: x\nallowed_tools: ['Bad Tool']\n"

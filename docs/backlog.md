@@ -22,6 +22,9 @@ Every TODO in code must have an entry here. Grouped by the phase that owns it.
 - **B-109** Oscillating-hypothesis detection in termination, once hypotheses flow through the loop (Phase 5).
 - **B-111** Guardrails (`harness/guardrails.py`): flag instruction-like content inside untrusted data and output validators, plus the malicious log and ticket test corpus (Phase 6). Phase 2 only delimits and escapes untrusted text.
 - **B-112** Role profiles for triage, verdict validation and communication, and a loader for all of `configs/agents/` (Phase 5).
+- **B-115** Persist an `ApprovalRequest` when policy says REQUIRE_APPROVAL, and inject the decision into context on resume (Phase 4). Phase 2 parks the run in WAITING_APPROVAL and audits `approval.required`.
+- **B-116** Asset criticality and model confidence in `PolicyInput` from the loop (today: unknown and none, which is the strictest case).
+- **B-117** Tool-call idempotency across a crash between invoke and checkpoint: the Phase 3 Tool Gateway must dedupe by tool name plus args hash per run, since a resumed model can issue a new tool_use id.
 - **B-110** Model price table from config per tenant and model tier (Phase 3 LLM Gateway).
 - **B-104** Tracing and structured logging (OpenTelemetry, structlog) wired with tenant and run ids. Done in Phase 2 Batch 1 (ADR-0006); metrics follow in Phase 3.
 - **B-105** Deploy self-hosted Langfuse (v3) in the Oman environment and set `SECURADO_OTEL_*` and `SECURADO_LANGFUSE_*` for each service. (ADR-0006)
