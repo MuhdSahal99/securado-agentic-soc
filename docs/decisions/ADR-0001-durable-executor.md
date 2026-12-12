@@ -25,3 +25,16 @@ forbids two retry owners.
   adapter; contracts and harness code stay the same.
 - We own lease expiry, scheduling and recovery logic, which needs careful
   crash tests in Phase 2.
+
+## Update (Phase 2)
+- Lease and fencing rules live once, as pure functions in `executor/core.py`.
+  Every adapter (in-memory, Postgres, a later LangGraph or Temporal one)
+  applies them, so the rules can't drift between implementations.
+- A run whose lease expires is reclaimed by the next `acquire`
+  (RUNNING -> QUEUED -> RUNNING, two fencing bumps). Each claim is an attempt;
+  after `Budget.max_retries + 1` attempts the run fails with
+  "retries exhausted after lease expiry".
+- A worker write needs the current fencing token, the same lease owner and an
+  unexpired lease. Cancel is a human override that needs no lease.
+- `WAITING_APPROVAL -> QUEUED` is now a legal transition: a decided approval
+  puts the run back in the queue for any worker, and no worker waits.
