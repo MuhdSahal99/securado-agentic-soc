@@ -1,0 +1,58 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  lint-and-test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v7
+        with:
+          python-version: "3.12"
+          enable-cache: true
+      - name: Install
+        run: uv sync --all-extras --locked
+      - name: Lint and type check
+        run: make lint
+      - name: Unit tests
+        run: make test
+
+  integration:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: securado
+          POSTGRES_PASSWORD: securado
+          POSTGRES_DB: securado
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U securado"
+          --health-interval 5s
+          --health-retries 10
+    env:
+      SECURADO_DATABASE_URL: postgresql://securado:securado@localhost:5432/securado
+    steps:
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v7
+        with:
+          python-version: "3.12"
+          enable-cache: true
+      - name: Install
+        run: uv sync --all-extras --locked
+      - name: Integration tests
+        run: make test-int
