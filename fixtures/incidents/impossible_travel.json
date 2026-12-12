@@ -1,0 +1,13 @@
+{
+  "source": "siem:splunk",
+  "severity": "high",
+  "dedupe_key": "impossible_travel:a.alharthy@example.com:2026-01-14T06",
+  "occurred_at": "2026-01-14T06:42:10Z",
+  "entities": [
+    {"kind": "user", "value": "a.alharthy@example.com"},
+    {"kind": "ip", "value": "203.0.113.24"},
+    {"kind": "ip", "value": "198.51.100.77"},
+    {"kind": "host", "value": "MCT-LT-0412"}
+  ],
+  "raw_assertion": "{\"rule\":\"Impossible Travel\",\"user\":\"a.alharthy@example.com\",\"first_login\":{\"time\":\"2026-01-14T06:20:03Z\",\"ip\":\"203.0.113.24\",\"geo\":\"Muscat, OM\",\"app\":\"Microsoft 365\"},\"second_login\":{\"time\":\"2026-01-14T06:41:55Z\",\"ip\":\"198.51.100.77\",\"geo\":\"Frankfurt, DE\",\"app\":\"Microsoft 365\"},\"distance_km\":4630,\"minutes_between\":21,\"mfa\":\"satisfied\",\"user_agent_changed\":true}"
+}
