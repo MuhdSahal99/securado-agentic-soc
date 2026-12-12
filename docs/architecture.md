@@ -49,6 +49,7 @@ recorded. The build spec is the source of truth; this page tracks what exists.
 |---|---|
 | `harness/tracing.py` | Tenant- and run-scoped OTel spans, redacted attributes, OTLP export to Langfuse |
 | `common/logging.py` | structlog JSON logs with tenant, run, trace and span ids |
+| `harness/policy.py` | Default-deny policy engine over `configs/policies/*.yaml`, most-restrictive combination, code floors |
 
 ## Key rules (see CLAUDE.md)
 
@@ -65,4 +66,5 @@ See `docs/decisions/`:
 ADR-0001 durable executor, ADR-0002 ids and time injection,
 ADR-0003 audit hash chain, ADR-0004 LLM data residency,
 ADR-0005 own harness now and LangGraph for orchestration in Phase 5,
-ADR-0006 tracing with OpenTelemetry and self-hosted Langfuse.
+ADR-0006 tracing with OpenTelemetry and self-hosted Langfuse,
+ADR-0007 policy combination and floors.

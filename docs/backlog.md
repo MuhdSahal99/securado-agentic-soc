@@ -13,7 +13,8 @@ Every TODO in code must have an entry here. Grouped by the phase that owns it.
 
 ## Phase 2: harness core
 - **B-101** `DurableExecutor` interface and Postgres implementation (checkpoints, leases); persists `Run` and its fencing token. (ADR-0001)
-- **B-102** Policy engine (default deny, YAML rules, matched-rule logging, property tests).
+- **B-102** Policy engine (default deny, YAML rules, matched-rule logging, property tests). Done in Phase 2 Batch 2 (ADR-0007).
+- **B-107** Asset criticality source: today the caller passes it and unknown counts as critical. Wire it to RiskPulse asset context in Phase 3.
 - **B-103** Budgets: per-run and per-tenant enforcement using `Budget`; Decimal cost accounting.
 - **B-104** Tracing and structured logging (OpenTelemetry, structlog) wired with tenant and run ids. Done in Phase 2 Batch 1 (ADR-0006); metrics follow in Phase 3.
 - **B-105** Deploy self-hosted Langfuse (v3) in the Oman environment and set `SECURADO_OTEL_*` and `SECURADO_LANGFUSE_*` for each service. (ADR-0006)
