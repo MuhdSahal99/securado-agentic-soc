@@ -27,6 +27,12 @@ def _id_check(prefix: IdPrefix) -> Callable[[str], str]:
 RunId = Annotated[str, AfterValidator(_id_check(IdPrefix.RUN))]
 EvidenceId = Annotated[str, AfterValidator(_id_check(IdPrefix.EVIDENCE))]
 IncidentId = Annotated[str, AfterValidator(_id_check(IdPrefix.INCIDENT))]
+TaskId = Annotated[str, AfterValidator(_id_check(IdPrefix.TASK))]
+ApprovalId = Annotated[str, AfterValidator(_id_check(IdPrefix.APPROVAL))]
+ActionId = Annotated[str, AfterValidator(_id_check(IdPrefix.ACTION))]
+ToolCallId = Annotated[str, AfterValidator(_id_check(IdPrefix.TOOL_CALL))]
+CheckpointId = Annotated[str, AfterValidator(_id_check(IdPrefix.CHECKPOINT))]
+Sha256Hex = Annotated[str, Field(pattern=r"^[0-9a-f]{64}$")]
 ExternalRef = Annotated[str, Field(min_length=1, max_length=200)]
 """Opaque id owned by another system (e.g. RiskPulse). Never parsed."""
 
@@ -58,6 +64,10 @@ class Envelope(Contract):
         if value > cls.SCHEMA_VERSION:
             raise ValueError(f"schema_version {value} is newer than supported {cls.SCHEMA_VERSION}")
         return value
+
+    def evolve(self, **changes: object) -> Self:
+        """Return a re-validated copy (model_copy would skip validation)."""
+        return self.model_validate({**self.model_dump(), **changes})
 
     @classmethod
     def new(cls, ctx: TenantContext, ids: IdFactory, clock: Clock, **fields: object) -> Self:

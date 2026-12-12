@@ -16,6 +16,7 @@ class IdPrefix(StrEnum):
     APPROVAL = "apr"
     ACTION = "act"
     TOOL_CALL = "tcl"
+    TOOL_RESULT = "tre"
     AUDIT = "aud"
     INCIDENT = "inc"
     EVIDENCE = "evd"
