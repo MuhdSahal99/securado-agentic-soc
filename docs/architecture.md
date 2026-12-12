@@ -49,6 +49,9 @@ recorded. The build spec is the source of truth; this page tracks what exists.
 |---|---|
 | `harness/tracing.py` | Tenant- and run-scoped OTel spans, redacted attributes, OTLP export to Langfuse |
 | `common/logging.py` | structlog JSON logs with tenant, run, trace and span ids |
+| `harness/budgets.py` | Per-run limits, output-token cap, Decimal pricing, per-tenant daily ledger |
+| `harness/state.py` | Checkpointed execution state: steps, tool records, evidence ids, usage |
+| `harness/termination.py` | Stop checks: cancel, final answer, budget, repeated call, no new evidence |
 | `harness/policy.py` | Default-deny policy engine over `configs/policies/*.yaml`, most-restrictive combination, code floors |
 
 ## Key rules (see CLAUDE.md)
