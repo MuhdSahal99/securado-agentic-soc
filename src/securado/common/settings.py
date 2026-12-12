@@ -81,7 +81,7 @@ class Settings(BaseSettings):
 
     def _check_bedrock(self) -> None:
         if not self.bedrock_region or not _REGION_RE.match(self.bedrock_region):
-            raise ValueError("llm_provider=bedrock needs a valid bedrock_region, e.g. me-central-1")
+            raise ValueError("llm_provider=bedrock needs a valid bedrock_region, e.g. us-east-1")
         if not self.bedrock_model_id:
             raise ValueError("llm_provider=bedrock needs bedrock_model_id")
         if not self.bedrock_allow_cross_region and self.bedrock_model_id.startswith(

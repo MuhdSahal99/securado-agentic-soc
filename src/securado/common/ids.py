@@ -21,6 +21,7 @@ class IdPrefix(StrEnum):
     EVIDENCE = "evd"
     HYPOTHESIS = "hyp"
     CHECKPOINT = "chk"
+    CASE_REF = "csr"
 
 
 class IdFactory(Protocol):
