@@ -27,6 +27,7 @@ from securado.contracts.tool_call import RiskClass
 from securado.executor.interface import DurableExecutor
 
 SCOPE_DECIDE = "approvals:decide"
+SCOPE_READ = "approvals:read"
 GROUP_SCOPE_PREFIX = "approver:"
 SWEEPER_ID = "system:approval-sweeper"
 
@@ -67,6 +68,11 @@ class ApprovalDeps:
     ids: IdFactory
     clock: Clock
     config: ApprovalConfig
+
+
+def _require_read(ctx: TenantContext) -> None:
+    if not ctx.has_scope(SCOPE_READ):
+        raise PolicyDeniedError(f"missing scope {SCOPE_READ}", details={"scope": SCOPE_READ})
 
 
 def can_decide(ctx: TenantContext, group: str) -> bool:
@@ -145,6 +151,17 @@ class ApprovalService:
         if updated.status(now) is not ApprovalStatus.PENDING:
             self._resolve(ctx, updated)
         return updated
+
+    def list_open(self, ctx: TenantContext) -> list[ApprovalRequest]:
+        _require_read(ctx)
+        return self._d.approvals.list_open(ctx, self._d.clock.now())
+
+    def get(self, ctx: TenantContext, approval_id: str) -> ApprovalRequest:
+        _require_read(ctx)
+        return self._d.approvals.get(ctx, approval_id)
+
+    def status_of(self, request: ApprovalRequest) -> ApprovalStatus:
+        return request.status(self._d.clock.now())
 
     def status(self, ctx: TenantContext, approval_id: str) -> ApprovalStatus:
         return self._d.approvals.get(ctx, approval_id).status(self._d.clock.now())

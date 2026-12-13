@@ -4,6 +4,7 @@ POST /v1/runs                 create (Idempotency-Key header required)
 GET  /v1/runs/{run_id}        inspect
 POST /v1/runs/{run_id}/cancel cancel (human override; fences the worker)
 GET  /v1/runs/{run_id}/events server-sent events until the run ends
+/v1/approvals/...             approval routes (approvals_api.py)
 
 Errors map from the error taxonomy to HTTP codes with a stable error code.
 Another tenant's run is a plain 404.
@@ -29,8 +30,10 @@ from securado.common.errors import (
 from securado.common.tenancy import TenantContext
 from securado.contracts.base import Contract
 from securado.contracts.run import InvalidTransitionError
+from securado.gateways.agentic.approvals_api import approvals_router
 from securado.gateways.agentic.auth import Authenticator
 from securado.gateways.agentic.service import AgenticGateway, CreateRunRequest, RunView, Sleep
+from securado.harness.approvals import ApprovalService
 
 _STATUS: tuple[tuple[type[SecuradoError], int], ...] = (
     (UnauthenticatedError, 401),
@@ -55,9 +58,14 @@ def status_for(exc: SecuradoError) -> int:
 
 
 def create_app(
-    gateway: AgenticGateway, auth: Authenticator, sleep: Sleep = asyncio.sleep
+    gateway: AgenticGateway,
+    auth: Authenticator,
+    sleep: Sleep = asyncio.sleep,
+    approvals: ApprovalService | None = None,
 ) -> FastAPI:
     app = FastAPI(title="Securado Agentic Gateway", version="0.1.0")
+    if approvals is not None:
+        app.include_router(approvals_router(approvals, auth))
 
     @app.exception_handler(SecuradoError)
     async def _error(_request: Request, exc: SecuradoError) -> JSONResponse:
