@@ -53,6 +53,8 @@ Every TODO in code must have an entry here. Grouped by the phase that owns it.
 
 ## Phase 5: orchestrator and roles
 - **B-551** AI-assisted and adaptive workflow selection (spec section 7); the MVP selects by incident source.
+- **B-552** Cancelling an orchestrator run should cancel its running children at once (today: only if the cancel lands while a worker drives the orchestrator round; otherwise the children finish on their own budgets). (ADR-0022)
+- **B-553** An approval decided while its orchestrator run waits on children is picked up by the sweeper, not at once (`ApprovalService._resolve` only resumes WAITING_APPROVAL runs).
 
 ## Phase 6: hardening
 - **B-503** Agentic Gateway authentication via OIDC/JWT with tenant and scope claims, replacing static service tokens.

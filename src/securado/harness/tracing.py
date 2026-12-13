@@ -36,6 +36,8 @@ class SpanName(StrEnum):
     POLICY_DECISION = "policy.decision"
     APPROVAL_WAIT = "approval.wait"
     CHECKPOINT = "executor.checkpoint"
+    ORCHESTRATOR_ROUND = "orchestrator.round"
+    ORCHESTRATOR_NODE = "orchestrator.node"
 
 
 def _clean(value: AttrValue) -> AttrValue:

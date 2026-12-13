@@ -138,6 +138,13 @@ def test_minimal_workflow_is_valid():
             ],
             "cannot have next",
         ),
+        (
+            [
+                {"id": "visits", "kind": "step", "function": "intake", "next": "done"},
+                {"id": "done", "kind": "end", "outcome": "verdict"},
+            ],
+            "reserved node ids: visits",
+        ),
     ],
 )
 def test_bad_graphs_are_refused(nodes, message):

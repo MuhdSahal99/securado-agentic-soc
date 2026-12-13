@@ -15,6 +15,8 @@ class Role(StrEnum):
     INVESTIGATION = "investigation"
     VERDICT_VALIDATION = "verdict_validation"
     COMMUNICATION = "communication"
+    ORCHESTRATOR = "orchestrator"
+    """Runs a workflow (orchestrator/); never a delegated role, has no tools."""
 
 
 class Budget(Contract):
