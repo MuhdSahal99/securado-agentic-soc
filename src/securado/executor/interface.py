@@ -68,6 +68,17 @@ class DurableExecutor(Protocol):
         """Lease the oldest claimable run, or None. Fails runs out of attempts."""
         ...
 
+    def acquire_run(
+        self,
+        ctx: TenantContext,
+        run_id: str,
+        worker_id: str,
+        lease_seconds: int = DEFAULT_LEASE_SECONDS,
+    ) -> Lease | None:
+        """Lease one specific claimable run (e.g. for an MCP session), or None if
+        its attempts are used up. Not claimable -> RunNotLeasableError."""
+        ...
+
     def heartbeat(self, lease: Lease, lease_seconds: int = DEFAULT_LEASE_SECONDS) -> Lease: ...
 
     def save_checkpoint(

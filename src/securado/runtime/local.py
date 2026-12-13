@@ -6,6 +6,7 @@ and the Tool Gateway (tools). Swap the executor and audit sink for Postgres
 ones, or the LLM client for Bedrock, without touching anything else.
 """
 
+from collections.abc import Mapping
 from dataclasses import dataclass, field
 from decimal import Decimal
 from pathlib import Path
@@ -16,19 +17,23 @@ from securado.approvals.memory import InMemoryActionStore, InMemoryApprovalStore
 from securado.audit.writer import AuditSink, InMemoryAuditSink
 from securado.common.clock import Clock
 from securado.common.ids import IdFactory
+from securado.contracts.task import Role
 from securado.executor.interface import DurableExecutor
 from securado.executor.memory import InMemoryExecutor
+from securado.gateways.agentic.auth import Authenticator
 from securado.gateways.agentic.service import AgenticDeps, AgenticGateway, AgenticQuotas
 from securado.gateways.llm.client import LLMClient
 from securado.gateways.llm.config import LLMGatewayConfig, load_llm_config
 from securado.gateways.llm.gateway import LLMGateway, LLMGatewayDeps, Sleep
+from securado.gateways.mcp.dispatch import DispatchDeps, GovernedDispatcher
+from securado.gateways.mcp.server import McpServerDeps, McpSessions
 from securado.gateways.tool.gateway import RegistryToolGateway, ToolGatewayDeps
 from securado.gateways.tool.idempotency import InMemoryIdempotencyStore
 from securado.gateways.tool.ratelimit import InMemoryRateLimiter
 from securado.gateways.tool.registry import load_registry
 from securado.harness.approvals import ApprovalConfig, ApprovalDeps, ApprovalService
 from securado.harness.budgets import InMemoryTenantLedger, TenantLimits
-from securado.harness.context import load_role_profile
+from securado.harness.context import RoleProfile, load_role_profile
 from securado.harness.loop import AgentHarness, HarnessDeps
 from securado.harness.policy import PolicyEngine, load_policy
 from securado.harness.termination import StallConfig
@@ -67,6 +72,21 @@ class LocalStack:
     approvals: ApprovalService
     approval_store: ApprovalStore
     action_store: ActionStore
+    policy: PolicyEngine
+    profiles: Mapping[Role, RoleProfile]
+    ids: IdFactory
+    clock: Clock
+
+    def mcp_sessions(self, auth: Authenticator) -> McpSessions:
+        """MCP server sessions over this stack's gateways and policy."""
+        dispatcher = GovernedDispatcher(
+            DispatchDeps(self.tools, self.policy, self.approvals, self.audit, self.ids, self.clock)
+        )
+        return McpSessions(
+            McpServerDeps(
+                auth, self.executor, dispatcher, self.profiles, self.audit, self.ids, self.clock
+            )
+        )
 
 
 def build_local_stack(
@@ -114,20 +134,24 @@ def build_local_stack(
     )
     llm_config = opts.llm_config or load_llm_config(configs / "llm" / "models.yaml")
     llm = LLMGateway(LLMGatewayDeps(client, llm_config, InMemoryRateLimiter(clock), clock, sleep))
-    profiles = [load_role_profile(p) for p in sorted((configs / "agents").glob("*.yaml"))]
+    profiles = {
+        p.role: p
+        for p in (load_role_profile(f) for f in sorted((configs / "agents").glob("*.yaml")))
+    }
+    policy = PolicyEngine(load_policy(configs / "policies" / "default.yaml"))
     harness = AgentHarness(
         HarnessDeps(
             executor=executor,
             llm=llm,
             tools=tools,
-            policy=PolicyEngine(load_policy(configs / "policies" / "default.yaml")),
+            policy=policy,
             audit=audit,
             tracer=tracer,
             clock=clock,
             ids=ids,
             prices=llm_config.price_table(),
             ledger=InMemoryTenantLedger({}, default=opts.tenant_limits),
-            profiles={p.role: p for p in profiles},
+            profiles=profiles,
             approvals=approvals,
             stall=opts.stall,
         )
@@ -145,4 +169,8 @@ def build_local_stack(
         approvals,
         approval_store,
         action_store,
+        policy,
+        profiles,
+        ids,
+        clock,
     )

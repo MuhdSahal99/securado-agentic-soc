@@ -55,6 +55,20 @@ class InMemoryExecutor:
                     return lease
             return None
 
+    def acquire_run(
+        self,
+        ctx: TenantContext,
+        run_id: str,
+        worker_id: str,
+        lease_seconds: int = DEFAULT_LEASE_SECONDS,
+    ) -> Lease | None:
+        now = self._clock.now()
+        with self._lock:
+            record = self._record(ctx.tenant_id, run_id)
+            updated, lease = core.claim(record, worker_id, now, lease_seconds)
+            self._records[run_id] = updated
+            return lease
+
     def heartbeat(self, lease: Lease, lease_seconds: int = DEFAULT_LEASE_SECONDS) -> Lease:
         now = self._clock.now()
         record = self._update_leased(lease, lambda r: core.extend(r, lease, now, lease_seconds))

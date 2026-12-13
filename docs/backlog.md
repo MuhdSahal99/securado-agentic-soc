@@ -46,6 +46,8 @@ Every TODO in code must have an entry here. Grouped by the phase that owns it.
 - **B-401** Retention and archival for resolved approvals and action records.
 - **B-403** Notify the approver group (chat or email) when a request opens and before it expires.
 - **B-402** Run `ApprovalService.sweep` on a schedule (worker loop or cron) in deployed environments.
+- **B-404** Mount the MCP server on streamable HTTP with bearer auth in the deployed app (today: sessions are built in-process and tested over the SDK's memory transport).
+- **B-405** Share the governed tool-call path between the harness and the MCP dispatcher (policy, approval, invoke are duplicated in two small places today).
 
 ## Phase 6: hardening
 - **B-503** Agentic Gateway authentication via OIDC/JWT with tenant and scope claims, replacing static service tokens.

@@ -155,3 +155,16 @@ def test_count_active_is_per_tenant(executor, ctx, make_task):
     executor.cancel(ctx, first.id, "done")
     assert executor.count_active(ctx) == 1
     assert executor.count_active(other) == 1
+
+
+def test_acquire_run_leases_that_run_only(executor, ctx, make_task):
+    older = executor.submit(ctx, make_task(ctx, key="older"))
+    target = executor.submit(ctx, make_task(ctx, key="target"))
+    lease = executor.acquire_run(ctx, target.id, "mcp:s1", LEASE)
+    assert lease.run_id == target.id
+    assert executor.acquire("w1", LEASE).run_id == older.id
+    with pytest.raises(RunNotLeasableError):
+        executor.acquire_run(ctx, target.id, "mcp:s2", LEASE)
+    other = TenantContext(tenant_id="globex", actor_id="a", actor_kind=ActorKind.HUMAN)
+    with pytest.raises(NotFoundError):
+        executor.acquire_run(other, target.id, "x", LEASE)

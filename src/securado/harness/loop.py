@@ -60,6 +60,8 @@ from securado.harness.tracing import RunTracer, SpanName, set_attributes, set_ll
 TOOL_NOT_AVAILABLE = "harness.tool_not_available"
 RISK_CEILING = "harness.role_risk_ceiling"
 MAX_APPROVAL_TEXT = 2000
+MCP_DRIVER_KEY = "driver"
+MCP_DRIVER = "mcp"
 _RISK_ORDER = {r: i for i, r in enumerate(RiskClass)}
 
 
@@ -116,6 +118,9 @@ class AgentHarness:
         with self._d.tracer.span(
             SpanName.RUN, tenant_id=ctx.tenant_id, run_id=lease.run_id, attributes=attrs
         ):
+            if task.inputs.get(MCP_DRIVER_KEY) == MCP_DRIVER:
+                # An MCP session's run: only that session may drive it (ADR-0016).
+                return self._finish(ctx, lease, state, RunState.FAILED, "mcp session lost")
             try:
                 state = await self._apply_decisions(ctx, lease, state)
                 return await self._loop(ctx, lease, task, state)
