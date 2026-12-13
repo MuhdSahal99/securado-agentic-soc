@@ -1,0 +1,15 @@
+# LLM Gateway routing, limits and prices (ADR-0010).
+# Dev/test profile: fake models only. The Bedrock profile (B-202) swaps the
+# model ids for in-region Bedrock model ids; cross-region profiles are refused.
+tiers:
+  fast: {primary: fake-llm-1, fallback: fake-llm-2}
+  standard: {primary: fake-llm-1, fallback: fake-llm-2}
+  deep: {primary: fake-llm-1, fallback: fake-llm-2}
+prices:
+  fake-llm-1: {input_per_mtok: "3", output_per_mtok: "15"}
+  fake-llm-2: {input_per_mtok: "1", output_per_mtok: "5"}
+timeout_seconds: 60
+max_attempts: 3
+backoff_base_seconds: 0.5
+backoff_max_seconds: 8
+requests_per_minute: 120

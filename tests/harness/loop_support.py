@@ -10,8 +10,11 @@ from fakes import PRICES, FakeToolGateway
 from securado.audit.writer import InMemoryAuditSink
 from securado.common.tenancy import ActorKind, TenantContext
 from securado.contracts.task import Budget, Role, Task
-from securado.gateways.llm.fake import FakeLLM
-from securado.gateways.llm.gateway import LLMGateway
+from securado.gateways.llm.client import ModelTier
+from securado.gateways.llm.config import LLMGatewayConfig, TierRoute
+from securado.gateways.llm.fake import FAKE_MODEL, FakeLLM
+from securado.gateways.llm.gateway import LLMGateway, LLMGatewayDeps
+from securado.gateways.tool.ratelimit import InMemoryRateLimiter
 from securado.harness.budgets import InMemoryTenantLedger, TenantLimits
 from securado.harness.context import load_role_profile
 from securado.harness.loop import AgentHarness, HarnessDeps
@@ -23,6 +26,20 @@ ROOT = Path(__file__).parents[2]
 CTX = TenantContext(tenant_id="acme", actor_id="analyst-1", actor_kind=ActorKind.HUMAN)
 PROFILE = load_role_profile(ROOT / "configs" / "agents" / "investigation.yaml")
 POLICY = PolicyEngine(load_policy(ROOT / "configs" / "policies" / "default.yaml"))
+
+
+# One attempt, no fallback: harness tests see LLM errors exactly as scripted;
+# retries and fallback are covered in tests/gateways/test_llm_gateway.py.
+LLM_CONFIG = LLMGatewayConfig(
+    tiers={tier: TierRoute(primary=FAKE_MODEL) for tier in ModelTier},
+    prices=PRICES.prices,
+    max_attempts=1,
+    requests_per_minute=100_000,
+)
+
+
+async def _no_sleep(_seconds):
+    return None
 
 
 @dataclass
@@ -45,7 +62,9 @@ def make_rig(executor, ids, clock, script, *, on_invoke=None, audit=None, ledger
     tracer, spans = in_memory_tracer()
     deps = HarnessDeps(
         executor=executor,
-        llm=LLMGateway(llm),
+        llm=LLMGateway(
+            LLMGatewayDeps(llm, LLM_CONFIG, InMemoryRateLimiter(clock), clock, _no_sleep)
+        ),
         tools=tools,
         policy=POLICY,
         audit=audit,
