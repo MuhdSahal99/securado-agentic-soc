@@ -3,10 +3,11 @@
 import asyncio
 
 import pytest
-from tool_support import CTX, REGISTRY, ROOT, invoke, make_call, make_rig
+from tool_support import CTX, REGISTRY, ROOT, grant, invoke, make_call, make_rig
 
 from securado.common.errors import FencingTokenRejectedError, NotFoundError
 from securado.common.tenancy import TenantContext
+from securado.contracts.action import NEEDS_HUMAN
 from securado.contracts.incident import Severity
 from securado.contracts.task import Role
 from securado.contracts.tool_call import ToolOutcome
@@ -89,7 +90,11 @@ def test_every_manifest_has_a_mock(world):
 @pytest.mark.parametrize("name", REGISTRY.names())
 def test_every_tool_succeeds_and_matches_output_schema(name):
     world = MockWorld().build(Role.COMMUNICATION if name in COMMS_ONLY else Role.INVESTIGATION)
-    inv = invoke(world.rig, make_call(world.rig, name, call_args(world, name), key=f"k-{name}"))
+    args = call_args(world, name)
+    approval = (
+        grant(world.rig, name, args) if REGISTRY.get(name).risk_class in NEEDS_HUMAN else None
+    )
+    inv = invoke(world.rig, make_call(world.rig, name, args, key=f"k-{name}", approval_id=approval))
     assert inv.result.outcome is ToolOutcome.SUCCESS, inv.result.error_code
 
 
@@ -123,8 +128,10 @@ def test_finding_and_note_land_in_riskpulse_once(world):
 
 def test_response_action_executes_once(world):
     args = call_args(world, "response.isolate_host")
+    approval = grant(world.rig, "response.isolate_host", args)
     for key in ("a", "a", "b"):
-        invoke(world.rig, make_call(world.rig, "response.isolate_host", args, key=key))
+        call = make_call(world.rig, "response.isolate_host", args, key=key, approval_id=approval)
+        invoke(world.rig, call)
     assert len(world.backend.executed) == 1
 
 

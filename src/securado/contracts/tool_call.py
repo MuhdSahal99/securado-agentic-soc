@@ -7,7 +7,7 @@ from pydantic import Field, JsonValue, model_validator
 
 from securado.common.canonical import sha256_hex
 from securado.common.ids import IdPrefix
-from securado.contracts.base import Envelope, RunId, Sha256Hex, ToolCallId
+from securado.contracts.base import ApprovalId, Envelope, RunId, Sha256Hex, ToolCallId
 
 TOOL_NAME_PATTERN = r"^[a-z][a-z0-9_]*(\.[a-z][a-z0-9_]*)+$"
 
@@ -37,6 +37,8 @@ class ToolCall(Envelope):
     risk_class: RiskClass
     idempotency_key: str = Field(min_length=1, max_length=256)
     fencing_token: int = Field(ge=0)
+    approval_id: ApprovalId | None = None
+    """Required by the Tool Gateway for high_write and destructive calls."""
 
     @model_validator(mode="after")
     def _check_hash(self) -> Self:

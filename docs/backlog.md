@@ -22,7 +22,7 @@ Every TODO in code must have an entry here. Grouped by the phase that owns it.
 - **B-109** Oscillating-hypothesis detection in termination, once hypotheses flow through the loop (Phase 5).
 - **B-111** Guardrails (`harness/guardrails.py`): flag instruction-like content inside untrusted data and output validators, plus the malicious log and ticket test corpus (Phase 6). Phase 2 only delimits and escapes untrusted text.
 - **B-112** Role profiles for triage, verdict validation and communication, and a loader for all of `configs/agents/` (Phase 5).
-- **B-115** (stores done in Phase 4 Batch 1, ADR-0012) Persist an `ApprovalRequest` when policy says REQUIRE_APPROVAL, and inject the decision into context on resume (Phase 4). Phase 2 parks the run in WAITING_APPROVAL and audits `approval.required`.
+- **B-115** Done in Phase 4 Batches 1 to 3 (ADR-0012 to ADR-0014). Persist an `ApprovalRequest` when policy says REQUIRE_APPROVAL, and inject the decision into context on resume (Phase 4). Phase 2 parks the run in WAITING_APPROVAL and audits `approval.required`.
 - **B-116** Asset criticality and model confidence in `PolicyInput` from the loop (today: unknown and none, which is the strictest case).
 - **B-117** Tool-call idempotency across a crash between invoke and checkpoint: the Phase 3 Tool Gateway must dedupe by tool name plus args hash per run, since a resumed model can issue a new tool_use id. Done in Phase 3 Batch 2 for writes (ADR-0009).
 - **B-110** Model price table from config per tenant and model tier (Phase 3 LLM Gateway). Global table in `configs/llm/models.yaml` done in Batch 4; per-tenant prices still open; harness takes it from the LLM config since Batch 6.

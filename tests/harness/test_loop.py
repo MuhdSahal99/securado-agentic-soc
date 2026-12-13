@@ -96,7 +96,13 @@ def test_destructive_call_parks_run_for_approval(executor, ids, clock):
     assert once(rig, "w2") is None
 
     executor.resume_waiting(CTX, run.id)
-    resumed = make_rig(executor, ids, clock, [Say("Waiting on approval; summary filed.")])
+    resumed = make_rig(
+        executor,
+        ids,
+        clock,
+        [Say("Waiting on approval; summary filed.")],
+        approvals=rig.harness._d.approvals,
+    )
     assert once(resumed, "w2").state is RunState.SUCCEEDED
     assert "waiting for human approval" in resumed.llm.requests[0].messages[-1].content
 

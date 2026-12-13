@@ -146,6 +146,9 @@ class ApprovalService:
             self._resolve(ctx, updated)
         return updated
 
+    def status(self, ctx: TenantContext, approval_id: str) -> ApprovalStatus:
+        return self._d.approvals.get(ctx, approval_id).status(self._d.clock.now())
+
     def sweep(self, limit: int = 100) -> int:
         """Resume runs for resolved requests (expiries included). Returns how many."""
         handled = 0

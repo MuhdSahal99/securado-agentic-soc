@@ -1,10 +1,10 @@
 """RegistryToolGateway: the only way a tool runs (spec section 8, ADR-0009).
 
 Per call, in order: tenant check, run lookup and fencing check, manifest and
-version match, role and scope authz, input schema, rate limit, then (writes
-only) the idempotency reservation. The adapter runs under the manifest's
-timeout; its output is size-limited, schema-checked and normalized into a
-ToolResult. Every call is audited as ``tool.gateway``.
+version match, role and scope authz, input schema, rate limit, approval
+gate (ADR-0014), then (writes only) the idempotency reservation. The
+adapter runs under the manifest's timeout; its output is size-limited,
+schema-checked and normalized into a ToolResult. Every call is audited as ``tool.gateway``.
 
 Problems the model can fix (bad args, unknown tool, missing role) come back
 as DENIED results. Tenant and fencing violations raise, so a stale or
@@ -15,6 +15,7 @@ import asyncio
 from collections.abc import Mapping
 from dataclasses import dataclass
 
+from securado.approvals.gate import ApprovalGate
 from securado.audit.writer import AuditSink
 from securado.common.canonical import canonical_json
 from securado.common.clock import Clock
@@ -58,6 +59,7 @@ class ToolGatewayDeps:
     audit: AuditSink
     clock: Clock
     ids: IdFactory
+    approvals: ApprovalGate
 
 
 class RegistryToolGateway:
@@ -84,21 +86,35 @@ class RegistryToolGateway:
         record = self._d.executor.get(ctx, call.run_id)
         record.run.check_fencing(call.fencing_token)
         manifest = self._manifest(call.tool_name)
-        if manifest is None:
-            return self._finish(ctx, call, self._fail(ctx, call, ToolOutcome.DENIED, UNKNOWN_TOOL))
-        problem = _authorize(ctx, record.task.role, manifest, call)
-        if problem is not None:
-            return self._finish(ctx, call, self._fail(ctx, call, ToolOutcome.DENIED, problem))
-        errors = schema_errors(manifest.input_schema, call.args)
-        if errors:
-            denied = self._fail(ctx, call, ToolOutcome.DENIED, INPUT_INVALID, {"errors": errors})
-            return self._finish(ctx, call, denied)
-        if not self._d.limiter.allow(ctx.tenant_id, call.tool_name, manifest.rate_limit_per_minute):
-            limited = self._fail(ctx, call, ToolOutcome.ERROR, RATE_LIMITED, retryable=True)
-            return self._finish(ctx, call, limited)
+        refused = self._precheck(ctx, call, record.task.role, manifest)
+        if refused is not None or manifest is None:
+            return self._finish(ctx, call, refused or self._deny(ctx, call, UNKNOWN_TOOL))
         if not manifest.is_write:
             return self._finish(ctx, call, await self._execute(ctx, call, manifest))
-        return await self._write(ctx, call, manifest)
+        invocation = await self._write(ctx, call, manifest)
+        if not invocation.result.retryable:
+            self._d.approvals.executed(ctx, call, invocation.result.outcome)
+        return invocation
+
+    def _precheck(
+        self, ctx: TenantContext, call: ToolCall, role: Role, manifest: ToolManifest | None
+    ) -> ToolInvocation | None:
+        """Everything that refuses a call before it runs, in order."""
+        if manifest is None:
+            return self._deny(ctx, call, UNKNOWN_TOOL)
+        problem = _authorize(ctx, role, manifest, call)
+        if problem is not None:
+            return self._deny(ctx, call, problem)
+        errors = schema_errors(manifest.input_schema, call.args)
+        if errors:
+            return self._fail(ctx, call, ToolOutcome.DENIED, INPUT_INVALID, {"errors": errors})
+        if not self._d.limiter.allow(ctx.tenant_id, call.tool_name, manifest.rate_limit_per_minute):
+            return self._fail(ctx, call, ToolOutcome.ERROR, RATE_LIMITED, retryable=True)
+        gate = self._d.approvals.check(ctx, call)
+        return None if gate is None else self._deny(ctx, call, gate)
+
+    def _deny(self, ctx: TenantContext, call: ToolCall, code: str) -> ToolInvocation:
+        return self._fail(ctx, call, ToolOutcome.DENIED, code)
 
     async def _write(
         self, ctx: TenantContext, call: ToolCall, manifest: ToolManifest
@@ -211,6 +227,7 @@ class RegistryToolGateway:
                 "outcome": result.outcome.value,
                 "error_code": result.error_code,
                 "replayed": replayed,
+                "approval_id": call.approval_id,
             },
             run_id=call.run_id,
         )

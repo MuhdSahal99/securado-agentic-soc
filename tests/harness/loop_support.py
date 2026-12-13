@@ -7,6 +7,7 @@ from pathlib import Path
 
 from fakes import PRICES, FakeToolGateway
 
+from securado.approvals.memory import InMemoryActionStore, InMemoryApprovalStore
 from securado.audit.writer import InMemoryAuditSink
 from securado.common.tenancy import ActorKind, TenantContext
 from securado.contracts.task import Budget, Role, Task
@@ -15,6 +16,7 @@ from securado.gateways.llm.config import LLMGatewayConfig, TierRoute
 from securado.gateways.llm.fake import FAKE_MODEL, FakeLLM
 from securado.gateways.llm.gateway import LLMGateway, LLMGatewayDeps
 from securado.gateways.tool.ratelimit import InMemoryRateLimiter
+from securado.harness.approvals import ApprovalConfig, ApprovalDeps, ApprovalService
 from securado.harness.budgets import InMemoryTenantLedger, TenantLimits
 from securado.harness.context import load_role_profile
 from securado.harness.loop import AgentHarness, HarnessDeps
@@ -52,7 +54,18 @@ class Rig:
     ledger: InMemoryTenantLedger
 
 
-def make_rig(executor, ids, clock, script, *, on_invoke=None, audit=None, ledger=None, stall=None):
+def make_rig(
+    executor,
+    ids,
+    clock,
+    script,
+    *,
+    on_invoke=None,
+    audit=None,
+    ledger=None,
+    stall=None,
+    approvals=None,
+):
     llm = FakeLLM(script)
     tools = FakeToolGateway(executor, ids, clock, on_invoke)
     audit = audit or InMemoryAuditSink(ids, clock)
@@ -74,6 +87,18 @@ def make_rig(executor, ids, clock, script, *, on_invoke=None, audit=None, ledger
         prices=PRICES,
         ledger=ledger,
         profiles={Role.INVESTIGATION: PROFILE},
+        approvals=approvals
+        or ApprovalService(
+            ApprovalDeps(
+                InMemoryApprovalStore(),
+                InMemoryActionStore(),
+                executor,
+                audit,
+                ids,
+                clock,
+                ApprovalConfig(),
+            )
+        ),
         stall=stall or StallConfig(),
     )
     return Rig(AgentHarness(deps), llm, tools, audit, spans, ledger)

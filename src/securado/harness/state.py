@@ -9,7 +9,7 @@ from enum import StrEnum
 
 from pydantic import Field
 
-from securado.contracts.base import Contract, EvidenceId, RunId, TaskId, UtcDatetime
+from securado.contracts.base import ApprovalId, Contract, EvidenceId, RunId, TaskId, UtcDatetime
 from securado.gateways.llm.client import ToolUse
 from securado.harness.budgets import BudgetUsage
 from securado.harness.policy import Decision
@@ -35,6 +35,7 @@ class ToolRecord(Contract):
     summary: str = Field(default="", max_length=MAX_TOOL_SUMMARY)
     evidence_ids: tuple[EvidenceId, ...] = ()
     error_code: str | None = None
+    approval_id: ApprovalId | None = None
 
 
 class StepRecord(Contract):
@@ -54,6 +55,10 @@ class HarnessState(Contract):
     steps: tuple[StepRecord, ...] = ()
     usage: BudgetUsage = Field(default_factory=BudgetUsage)
     final_answer: str | None = None
+    parked_at: UtcDatetime | None = None
+    """Set when the run parks for approval; cleared on resume."""
+    waited_seconds: float = Field(default=0.0, ge=0)
+    """Time spent parked for approvals. Not charged to the wall-time budget."""
 
     @property
     def evidence_ids(self) -> tuple[str, ...]:

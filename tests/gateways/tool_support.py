@@ -2,14 +2,18 @@
 
 import asyncio
 from dataclasses import dataclass, field
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
+from securado.approvals.gate import ApprovalGate
+from securado.approvals.memory import InMemoryActionStore, InMemoryApprovalStore
 from securado.audit.writer import InMemoryAuditSink
 from securado.common.canonical import sha256_hex
 from securado.common.clock import FrozenClock
 from securado.common.ids import SequentialIdFactory
 from securado.common.tenancy import ActorKind, TenantContext
+from securado.contracts.action import ActionRecord, Stamp
+from securado.contracts.approval import ApprovalRequest, ApproverDecision, Vote
 from securado.contracts.task import Role, Task
 from securado.contracts.tool_call import ToolCall
 from securado.executor.memory import InMemoryExecutor
@@ -54,6 +58,8 @@ class Rig:
     lease: object
     clock: FrozenClock
     ids: SequentialIdFactory
+    approvals: InMemoryApprovalStore
+    actions: InMemoryActionStore
 
 
 def make_rig(role=Role.INVESTIGATION, adapters=None, registry=REGISTRY, adapters_factory=None):
@@ -68,6 +74,7 @@ def make_rig(role=Role.INVESTIGATION, adapters=None, registry=REGISTRY, adapters
     task = Task.new(CTX, ids, clock, objective="investigate", role=role, idempotency_key="k1")
     executor.submit(CTX, task)
     lease = executor.acquire("w1")
+    approvals, actions = InMemoryApprovalStore(), InMemoryActionStore()
     deps = ToolGatewayDeps(
         registry=registry,
         adapters=adapters,
@@ -77,8 +84,11 @@ def make_rig(role=Role.INVESTIGATION, adapters=None, registry=REGISTRY, adapters
         audit=audit,
         clock=clock,
         ids=ids,
+        approvals=ApprovalGate(approvals, actions, clock),
     )
-    return Rig(RegistryToolGateway(deps), executor, audit, adapters, lease, clock, ids)
+    return Rig(
+        RegistryToolGateway(deps), executor, audit, adapters, lease, clock, ids, approvals, actions
+    )
 
 
 def make_call(rig, name, args, *, key="k", ctx=CTX, **overrides):
@@ -99,3 +109,44 @@ def make_call(rig, name, args, *, key="k", ctx=CTX, **overrides):
 
 def invoke(rig, call, ctx=CTX):
     return asyncio.run(rig.gateway.invoke(ctx, call))
+
+
+def grant(rig, name, args, approver="lead-1"):
+    """Record an approved action for this run, as a human approver would."""
+    manifest = REGISTRY.get(name)
+    now = rig.clock.now()
+    action = rig.actions.record(
+        CTX,
+        ActionRecord.new(
+            CTX,
+            rig.ids,
+            rig.clock,
+            run_id=rig.lease.run_id,
+            tool_name=name,
+            args_hash=sha256_hex(args),
+            risk_class=manifest.risk_class,
+            idempotency_key=f"grant:{name}:{sha256_hex(args)}",
+            requested=Stamp(actor_id=CTX.actor_id, actor_kind=CTX.actor_kind, at=now),
+        ),
+    )
+    request = rig.approvals.create(
+        CTX,
+        ApprovalRequest.new(
+            CTX,
+            rig.ids,
+            rig.clock,
+            run_id=rig.lease.run_id,
+            action_id=action.id,
+            requested_by=CTX.actor_id,
+            action_summary=name,
+            rationale="test",
+            risk_class=manifest.risk_class,
+            approver_group="soc-l3",
+            expires_at=now + timedelta(hours=1),
+        ),
+    )
+    decision = ApproverDecision(approver_id=approver, vote=Vote.APPROVE, decided_at=now)
+    rig.approvals.decide(CTX, request.id, decision)
+    stamp = Stamp(actor_id=approver, actor_kind=ActorKind.HUMAN, at=now)
+    rig.actions.update(CTX, action.evolve(approved=stamp, approval_id=request.id))
+    return request.id
