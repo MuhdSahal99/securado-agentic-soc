@@ -36,6 +36,8 @@ class ToolRecord(Contract):
     evidence_ids: tuple[EvidenceId, ...] = ()
     error_code: str | None = None
     approval_id: ApprovalId | None = None
+    guard_flags: tuple[str, ...] = ()
+    """Guardrail kinds found in the tool output (signals only; it stays data)."""
 
 
 class StepRecord(Contract):

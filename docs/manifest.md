@@ -61,6 +61,7 @@ Every file in the repo with a one-line purpose. **(P3)** marks files added in Ph
 - `docs/decisions/ADR-0021-delegation-and-reconciliation.md` **(P5)**: ADR-0021: delegation limits and verdict reconciliation
 - `docs/decisions/ADR-0022-orchestrator-on-langgraph.md` **(P5)**: ADR-0022: orchestrator on LangGraph, replayed over our executor (no LangGraph checkpointer)
 - `docs/decisions/ADR-0023-incident-intake-and-hypotheses.md` **(P5)**: ADR-0023: incident intake API and the Hypothesis Engine stub
+- `docs/decisions/ADR-0024-guardrails-for-untrusted-text.md` **(P6)**: ADR-0024: guardrails for untrusted text
 - `docs/manifest.md` **(P3)**: This file: every file with its purpose
 - `docs/phase5-summary.md` **(P5)**: Phase 5 summary: what was built, how a case flows, how to check it, known gaps
 
@@ -135,6 +136,7 @@ Every file in the repo with a one-line purpose. **(P3)** marks files added in Ph
 - `src/securado/harness/approvals.py` **(P4)**: ApprovalService: open, decide, expire, resume parked runs
 - `src/securado/harness/budgets.py`: Budgets: per-run limits from the Task's Budget, and per-tenant daily limits
 - `src/securado/harness/context.py`: Context assembly: what the model sees on each step
+- `src/securado/harness/guardrails.py` **(P6)**: Guardrails: flag instruction-like untrusted text, strip hidden characters, secret and output checks (ADR-0024)
 - `src/securado/harness/loop.py`: The agent loop (spec section 6): one explicit, testable loop per run
 - `src/securado/harness/policy.py`: Policy engine: the only component that can ALLOW a proposed action
 - `src/securado/harness/state.py`: Harness execution state: what a checkpoint holds for one run
@@ -215,6 +217,7 @@ Every file in the repo with a one-line purpose. **(P3)** marks files added in Ph
 - `tests/harness/test_approval_service.py` **(P4)**: ApprovalService tests
 - `tests/harness/test_budgets.py`: Budget and ledger tests
 - `tests/harness/test_context.py`: Context assembly tests
+- `tests/harness/test_guardrails.py` **(P6)**: Guardrail detection, sanitizing, secret-arg blocking and harness use
 - `tests/harness/test_loop.py`: Agent loop tests
 - `tests/harness/test_policy_engine.py`: Policy engine table tests
 - `tests/harness/test_policy_properties.py`: Policy property tests (hypothesis)

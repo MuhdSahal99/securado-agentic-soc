@@ -25,6 +25,7 @@ from securado.contracts.evidence import EvidenceRef
 from securado.contracts.task import Budget, Role, Task
 from securado.contracts.tool_call import TOOL_NAME_PATTERN, RiskClass
 from securado.gateways.llm.client import LLMRequest, Message, MessageRole, ModelTier, ToolSpec
+from securado.harness import guardrails
 from securado.harness.budgets import output_token_cap
 from securado.harness.state import HarnessState, StepRecord, ToolRecord, ToolStatus
 
@@ -88,10 +89,16 @@ def load_role_profile(path: Path) -> RoleProfile:
 
 
 def wrap_untrusted(source: str, text: str) -> str:
-    """Delimit untrusted text. Inner delimiters are escaped so they can't break out."""
+    """Delimit untrusted text. Inner delimiters are escaped so they can't break out.
+
+    Invisible characters are removed, and text that looks like instructions
+    gets a trusted guardrail note in front of the block (guardrails.py).
+    """
     safe_source = _SOURCE_RE.sub("_", source.lower())[:100]
-    body = _TAG_RE.sub(r"&lt;\1\2", text)
-    return f'<untrusted_data source="{safe_source}">\n{body}\n</untrusted_data>'
+    clean, flags = guardrails.sanitize(text)
+    body = _TAG_RE.sub(r"&lt;\1\2", clean)
+    block = f'<untrusted_data source="{safe_source}">\n{body}\n</untrusted_data>'
+    return guardrails.notice(flags) + block
 
 
 def estimate_tokens(text: str) -> int:

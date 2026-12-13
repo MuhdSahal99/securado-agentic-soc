@@ -15,6 +15,7 @@ from pydantic import JsonValue
 
 from securado.contracts.task import Task
 from securado.gateways.tool.registry import schema_errors
+from securado.harness import guardrails
 from securado.harness.context import RoleProfile
 
 CITATION_SUFFIX = "evidence_ids"
@@ -55,7 +56,7 @@ def verify_output(
         return None, ["the answer is not a JSON object"]
     if not isinstance(output, dict):
         return None, ["the answer is not a JSON object"]
-    problems = schema_errors(schema, output)
+    problems = schema_errors(schema, output) + guardrails.output_problems(output)
     unknown = sorted({c for c in _cited(output) if c not in evidence_ids})
     if unknown:
         shown = ", ".join(unknown[:MAX_REPORTED])
