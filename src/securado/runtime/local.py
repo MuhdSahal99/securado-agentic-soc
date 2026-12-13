@@ -10,6 +10,9 @@ from dataclasses import dataclass, field
 from decimal import Decimal
 from pathlib import Path
 
+from securado.approvals.gate import ApprovalGate
+from securado.approvals.interface import ActionStore, ApprovalStore
+from securado.approvals.memory import InMemoryActionStore, InMemoryApprovalStore
 from securado.audit.writer import AuditSink, InMemoryAuditSink
 from securado.common.clock import Clock
 from securado.common.ids import IdFactory
@@ -23,6 +26,7 @@ from securado.gateways.tool.gateway import RegistryToolGateway, ToolGatewayDeps
 from securado.gateways.tool.idempotency import InMemoryIdempotencyStore
 from securado.gateways.tool.ratelimit import InMemoryRateLimiter
 from securado.gateways.tool.registry import load_registry
+from securado.harness.approvals import ApprovalConfig, ApprovalDeps, ApprovalService
 from securado.harness.budgets import InMemoryTenantLedger, TenantLimits
 from securado.harness.context import load_role_profile
 from securado.harness.loop import AgentHarness, HarnessDeps
@@ -45,6 +49,9 @@ class LocalOptions:
     stall: StallConfig = field(default_factory=StallConfig)
     executor: DurableExecutor | None = None
     audit: AuditSink | None = None
+    approval_store: ApprovalStore | None = None
+    action_store: ActionStore | None = None
+    approval_config: ApprovalConfig = field(default_factory=ApprovalConfig)
 
 
 @dataclass(frozen=True)
@@ -57,6 +64,9 @@ class LocalStack:
     llm: LLMGateway
     harness: AgentHarness
     agentic: AgenticGateway
+    approvals: ApprovalService
+    approval_store: ApprovalStore
+    action_store: ActionStore
 
 
 def build_local_stack(
@@ -73,6 +83,13 @@ def build_local_stack(
     configs = root / "configs"
     executor = opts.executor or InMemoryExecutor(ids, clock)
     audit = opts.audit or InMemoryAuditSink(ids, clock)
+    approval_store = opts.approval_store or InMemoryApprovalStore()
+    action_store = opts.action_store or InMemoryActionStore()
+    approvals = ApprovalService(
+        ApprovalDeps(
+            approval_store, action_store, executor, audit, ids, clock, opts.approval_config
+        )
+    )
     riskpulse = MockRiskPulse(clock)
     backend = MockActionBackend()
     adapters = build_mock_adapters(
@@ -92,6 +109,7 @@ def build_local_stack(
             audit=audit,
             clock=clock,
             ids=ids,
+            approvals=ApprovalGate(approval_store, action_store, clock),
         )
     )
     llm_config = opts.llm_config or load_llm_config(configs / "llm" / "models.yaml")
@@ -110,8 +128,21 @@ def build_local_stack(
             prices=llm_config.price_table(),
             ledger=InMemoryTenantLedger({}, default=opts.tenant_limits),
             profiles={p.role: p for p in profiles},
+            approvals=approvals,
             stall=opts.stall,
         )
     )
     agentic = AgenticGateway(AgenticDeps(executor, audit, ids, clock, opts.quotas))
-    return LocalStack(executor, audit, riskpulse, backend, tools, llm, harness, agentic)
+    return LocalStack(
+        executor,
+        audit,
+        riskpulse,
+        backend,
+        tools,
+        llm,
+        harness,
+        agentic,
+        approvals,
+        approval_store,
+        action_store,
+    )

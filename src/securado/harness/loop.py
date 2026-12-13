@@ -17,7 +17,7 @@ from dataclasses import dataclass, field
 from enum import StrEnum
 
 from securado.audit.writer import AuditSink
-from securado.common.canonical import sha256_hex
+from securado.common.canonical import canonical_json, sha256_hex
 from securado.common.clock import Clock
 from securado.common.errors import (
     BudgetExceededError,
@@ -27,6 +27,7 @@ from securado.common.errors import (
 )
 from securado.common.ids import IdFactory
 from securado.common.tenancy import ActorKind, TenantContext
+from securado.contracts.approval import ApprovalStatus
 from securado.contracts.base import Contract
 from securado.contracts.run import RunState
 from securado.contracts.task import Role, Task
@@ -37,6 +38,7 @@ from securado.gateways.llm.client import ToolUse
 from securado.gateways.llm.gateway import LLMGateway
 from securado.gateways.tool.interface import ToolDescriptor, ToolGateway
 from securado.harness import termination
+from securado.harness.approvals import ApprovalService, ProposedAction
 from securado.harness.budgets import (
     BudgetKind,
     BudgetUsage,
@@ -57,6 +59,7 @@ from securado.harness.tracing import RunTracer, SpanName, set_attributes, set_ll
 
 TOOL_NOT_AVAILABLE = "harness.tool_not_available"
 RISK_CEILING = "harness.role_risk_ceiling"
+MAX_APPROVAL_TEXT = 2000
 _RISK_ORDER = {r: i for i, r in enumerate(RiskClass)}
 
 
@@ -79,6 +82,7 @@ class HarnessDeps:
     prices: PriceTable
     ledger: TenantLedger
     profiles: Mapping[Role, RoleProfile]
+    approvals: ApprovalService
     stall: termination.StallConfig = field(default_factory=termination.StallConfig)
 
 
@@ -113,6 +117,7 @@ class AgentHarness:
             SpanName.RUN, tenant_id=ctx.tenant_id, run_id=lease.run_id, attributes=attrs
         ):
             try:
+                state = await self._apply_decisions(ctx, lease, state)
                 return await self._loop(ctx, lease, task, state)
             except FencingTokenRejectedError:
                 run = self._d.executor.get(ctx, lease.run_id).run
@@ -136,7 +141,12 @@ class AgentHarness:
         else:
             state = HarnessState.model_validate(checkpoint.payload)
         usage = state.usage.model_copy(update={"retries": lease.attempt - 1})
-        return state.model_copy(update={"usage": usage})
+        waited = state.waited_seconds
+        if state.parked_at is not None:
+            waited += max(0.0, (self._d.clock.now() - state.parked_at).total_seconds())
+        return state.model_copy(
+            update={"usage": usage, "parked_at": None, "waited_seconds": waited}
+        )
 
     async def _loop(
         self, ctx: TenantContext, lease: Lease, task: Task, state: HarnessState
@@ -147,6 +157,7 @@ class AgentHarness:
         while True:
             run = self._d.executor.get(ctx, lease.run_id).run
             elapsed = (self._d.clock.now() - state.started_at).total_seconds()
+            elapsed -= state.waited_seconds
             stop = termination.check(
                 state,
                 task.budget,
@@ -203,7 +214,14 @@ class AgentHarness:
             records: list[ToolRecord] = []
             for use in response.tool_uses:
                 record, totals = await self._tool(
-                    ctx, lease, use, task=task, profile=profile, index=index, totals=totals
+                    ctx,
+                    lease,
+                    use,
+                    task=task,
+                    profile=profile,
+                    index=index,
+                    totals=totals,
+                    rationale=response.content,
                 )
                 records.append(record)
             step = StepRecord(
@@ -218,6 +236,8 @@ class AgentHarness:
             final = response.content.strip()
             if not response.tool_uses and response.stop_reason is LLMStop.END_TURN and final:
                 state = state.model_copy(update={"final_answer": final})
+            if any(r.status is ToolStatus.APPROVAL_REQUIRED for r in records):
+                state = state.model_copy(update={"parked_at": self._d.clock.now()})
             self._checkpoint(ctx, lease, state, step)
         statuses = {r.status for r in records}
         if ToolStatus.APPROVAL_REQUIRED in statuses:
@@ -236,6 +256,7 @@ class AgentHarness:
         profile: RoleProfile,
         index: int,
         totals: BudgetUsage,
+        rationale: str,
     ) -> tuple[ToolRecord, BudgetUsage]:
         args_hash = sha256_hex(use.arguments)
         base = {"tool_use_id": use.id, "tool_name": use.name, "args_hash": args_hash}
@@ -255,10 +276,44 @@ class AgentHarness:
         if decision.decision is Decision.DENY:
             return ToolRecord(**base, **verdict, status=ToolStatus.DENIED), totals
         if decision.decision is Decision.REQUIRE_APPROVAL:
-            self._note_approval(ctx, lease, use, decision.approver_group or "")
-            return ToolRecord(**base, **verdict, status=ToolStatus.APPROVAL_REQUIRED), totals
+            approval_id = self._note_approval(
+                ctx,
+                lease,
+                use=use,
+                descriptor=descriptor,
+                decision=decision,
+                rationale=rationale or task.objective,
+            )
+            record = ToolRecord(
+                **base, **verdict, status=ToolStatus.APPROVAL_REQUIRED, approval_id=approval_id
+            )
+            return record, totals
         if not tool_call_allowed(task.budget, totals):
             return ToolRecord(**base, **verdict, status=ToolStatus.SKIPPED_BUDGET), totals
+        key = f"{lease.run_id}:{index}:{use.id}"
+        record = await self._invoke(
+            ctx,
+            lease,
+            use=use,
+            descriptor=descriptor,
+            base=base | verdict,
+            idempotency_key=key,
+            approval_id=None,
+        )
+        return record, totals.charge(tool_calls=1)
+
+    async def _invoke(
+        self,
+        ctx: TenantContext,
+        lease: Lease,
+        *,
+        use: ToolUse,
+        descriptor: ToolDescriptor,
+        base: Mapping[str, object],
+        idempotency_key: str,
+        approval_id: str | None,
+    ) -> ToolRecord:
+        args_hash = sha256_hex(use.arguments)
         call = ToolCall.new(
             ctx,
             self._d.ids,
@@ -269,8 +324,9 @@ class AgentHarness:
             args=use.arguments,
             args_hash=args_hash,
             risk_class=descriptor.risk_class,
-            idempotency_key=f"{lease.run_id}:{index}:{use.id}",
+            idempotency_key=idempotency_key,
             fencing_token=lease.fencing_token,
+            approval_id=approval_id,
         )
         with self._d.tracer.span(
             SpanName.TOOL_CALL,
@@ -292,15 +348,16 @@ class AgentHarness:
             },
             run_id=lease.run_id,
         )
-        record = ToolRecord(
-            **base,
-            **verdict,
-            status=ToolStatus.SUCCESS if ok else ToolStatus.ERROR,
-            summary=invocation.summary[:MAX_TOOL_SUMMARY],
-            evidence_ids=tuple(e.id for e in invocation.evidence),
-            error_code=invocation.result.error_code,
+        return ToolRecord.model_validate(
+            dict(base)
+            | {
+                "status": ToolStatus.SUCCESS if ok else ToolStatus.ERROR,
+                "summary": invocation.summary[:MAX_TOOL_SUMMARY],
+                "evidence_ids": tuple(e.id for e in invocation.evidence),
+                "error_code": invocation.result.error_code,
+                "approval_id": approval_id,
+            }
         )
-        return record, totals.charge(tool_calls=1)
 
     def _decide(
         self, ctx: TenantContext, lease: Lease, task: Task, descriptor: ToolDescriptor
@@ -328,20 +385,98 @@ class AgentHarness:
         )
         return decision
 
-    def _note_approval(self, ctx: TenantContext, lease: Lease, use: ToolUse, group: str) -> None:
-        """Phase 4 persists an ApprovalRequest here; Phase 2 parks the run."""
+    def _note_approval(
+        self,
+        ctx: TenantContext,
+        lease: Lease,
+        *,
+        use: ToolUse,
+        descriptor: ToolDescriptor,
+        decision: PolicyDecision,
+        rationale: str,
+    ) -> str:
+        """Persist the action and its approval request; the run then parks."""
+        group = decision.approver_group or ""
+        args_hash = sha256_hex(use.arguments)
+        proposed = ProposedAction(
+            run_id=lease.run_id,
+            tool_name=use.name,
+            args_hash=args_hash,
+            risk_class=descriptor.risk_class,
+            idempotency_key=f"{lease.run_id}:{use.name}:{args_hash}",
+            summary=f"{use.name} {canonical_json(use.arguments)}"[:MAX_APPROVAL_TEXT],
+            rationale=rationale.strip()[:MAX_APPROVAL_TEXT] or "(no rationale given)",
+        )
         with self._d.tracer.span(
             SpanName.APPROVAL_WAIT,
             tenant_id=ctx.tenant_id,
             run_id=lease.run_id,
             attributes={"tool": use.name, "approver_group": group},
         ):
+            _, request = self._d.approvals.open(
+                ctx, proposed, group=group, required=decision.required_approvals
+            )
             self._d.audit.append(
                 ctx,
                 action="approval.required",
-                payload={"tool": use.name, "tool_use_id": use.id, "approver_group": group},
+                payload={"tool": use.name, "tool_use_id": use.id, "approval_id": request.id},
                 run_id=lease.run_id,
             )
+        return request.id
+
+    async def _apply_decisions(
+        self, ctx: TenantContext, lease: Lease, state: HarnessState
+    ) -> HarnessState:
+        """On resume: run approved calls exactly as proposed; record refusals."""
+        steps = list(state.steps)
+        changed = False
+        for i, step in enumerate(steps):
+            records = list(step.tool_results)
+            for j, record in enumerate(records):
+                if record.status is not ToolStatus.APPROVAL_REQUIRED or record.approval_id is None:
+                    continue
+                resolved = await self._resolve(ctx, lease, step, record)
+                if resolved is not None:
+                    records[j] = resolved
+                    changed = True
+            steps[i] = step.model_copy(update={"tool_results": tuple(records)})
+        if not changed:
+            return state
+        state = state.model_copy(update={"steps": tuple(steps)})
+        usage = RunUsage(
+            steps=state.usage.steps, tokens=state.usage.tokens, cost_usd=state.usage.cost_usd
+        )
+        self._d.executor.save_checkpoint(lease, state.model_dump(mode="json"), usage)
+        return state
+
+    async def _resolve(
+        self, ctx: TenantContext, lease: Lease, step: StepRecord, record: ToolRecord
+    ) -> ToolRecord | None:
+        approval_id = record.approval_id or ""
+        status = self._d.approvals.status(ctx, approval_id)
+        if status is ApprovalStatus.PENDING:
+            return None
+        if status is not ApprovalStatus.APPROVED:
+            return record.model_copy(
+                update={"status": ToolStatus.DENIED, "rule_id": f"approval.{status.value}"}
+            )
+        use = next(u for u in step.tool_uses if u.id == record.tool_use_id)
+        descriptor = self._d.tools.describe(ctx, use.name)
+        if descriptor is None or sha256_hex(use.arguments) != record.args_hash:
+            raise ConfigurationError("approved call no longer matches its tool or arguments")
+        base = record.model_dump(
+            include={"tool_use_id", "tool_name", "args_hash", "decision", "rule_id"}
+        )
+        key = f"{lease.run_id}:approved:{approval_id}"
+        return await self._invoke(
+            ctx,
+            lease,
+            use=use,
+            descriptor=descriptor,
+            base=base,
+            idempotency_key=key,
+            approval_id=approval_id,
+        )
 
     def _checkpoint(
         self, ctx: TenantContext, lease: Lease, state: HarnessState, step: StepRecord

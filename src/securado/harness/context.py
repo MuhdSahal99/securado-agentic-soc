@@ -111,6 +111,10 @@ def _tool_message_text(record: ToolRecord) -> str:
         return f"Evidence ids: {cited}\n" + wrap_untrusted(
             f"tool:{record.tool_name}", record.summary
         )
+    if record.status is ToolStatus.DENIED and record.rule_id.startswith("approval."):
+        return (
+            f"Not executed: the human approval was not granted ({record.rule_id}). Do not retry it."
+        )
     if record.status is ToolStatus.DENIED:
         return f"Not executed: policy denied it (rule {record.rule_id}). Do not retry it."
     if record.status is ToolStatus.APPROVAL_REQUIRED:
