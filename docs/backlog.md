@@ -44,6 +44,7 @@ Every TODO in code must have an entry here. Grouped by the phase that owns it.
 
 ## Phase 4: approvals and MCP
 - **B-401** Retention and archival for resolved approvals and action records.
+- **B-402** Run `ApprovalService.sweep` on a schedule (worker loop or cron) in deployed environments.
 
 ## Phase 6: hardening
 - **B-503** Agentic Gateway authentication via OIDC/JWT with tenant and scope claims, replacing static service tokens.
