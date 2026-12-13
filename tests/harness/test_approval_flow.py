@@ -124,3 +124,23 @@ def test_repeat_proposal_reuses_the_open_request():
         flow.stack.approval_store.get(ANALYST, first.id).status(flow.clock.now())
         is ApprovalStatus.PENDING
     )
+
+
+def test_a_decision_that_lands_before_the_run_parks_still_wakes_it():
+    """A fast approver decides while the run is still RUNNING (ADR-0027)."""
+    flow = Flow([CallTool("response.isolate_host", ISOLATE), Say("Isolated.")])
+    service = flow.stack.approvals
+    original_open = service.open
+
+    def open_and_decide_at_once(*args, **kwargs):
+        action, request = original_open(*args, **kwargs)
+        for lead in ("lead-1", "lead-2")[: request.required_approvals]:
+            service.decide(approver(lead), request.id, Vote.APPROVE)
+        return action, request
+
+    service.open = open_and_decide_at_once  # the race, made deterministic
+    flow.work()
+    assert flow.stack.executor.get(ANALYST, flow.run.run_id).run.state is RunState.QUEUED
+    outcome = flow.work()
+    assert outcome.state is RunState.SUCCEEDED
+    assert len(flow.stack.backend.executed) == 1

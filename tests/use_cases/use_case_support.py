@@ -68,10 +68,12 @@ class NodeScriptedLLM:
         self.by_run: dict[str, FakeLLM] = {}
         self.nodes_seen: dict[str, str] = {}
         self.requests: list[LLMRequest] = []
+        self.tenant_of: dict[str, str] = {}
 
     async def complete(self, request: LLMRequest) -> LLMResponse:
         self.requests.append(request)
         run_id = str(request.run_id)
+        self.tenant_of[run_id] = request.tenant_id
         if run_id not in self.by_run:
             node = self._node_of(request)
             self.nodes_seen[run_id] = node
@@ -79,13 +81,12 @@ class NodeScriptedLLM:
             self.by_run[run_id] = FakeLLM(steps)
         return await self.by_run[run_id].complete(request)
 
-    def _ctx(self) -> TenantContext:
-        return TenantContext(
-            tenant_id=self.use_case.tenant, actor_id="test", actor_kind=ActorKind.SYSTEM
-        )
+    def _ctx(self, run_id: str) -> TenantContext:
+        tenant = self.tenant_of.get(run_id, self.use_case.tenant)
+        return TenantContext(tenant_id=tenant, actor_id="test", actor_kind=ActorKind.SYSTEM)
 
     def _node_of(self, request: LLMRequest) -> str:
-        task = self.stack.executor.get(self._ctx(), request.run_id).task
+        task = self.stack.executor.get(self._ctx(str(request.run_id)), request.run_id).task
         workflow = self.stack.catalog.get(self.use_case.workflow)
         return next(n.id for n in workflow.nodes if n.objective == task.objective)
 
@@ -103,10 +104,10 @@ class NodeScriptedLLM:
         if isinstance(value, list):
             return [self._fill(run_id, v) for v in value]
         if value == CASE_ID:
-            task = self.stack.executor.get(self._ctx(), run_id).task
+            task = self.stack.executor.get(self._ctx(run_id), run_id).task
             return task.inputs["case"]["riskpulse_case_id"]
         if value in (EVIDENCE, APPROVALS):
-            checkpoint = self.stack.executor.latest_checkpoint(self._ctx(), run_id)
+            checkpoint = self.stack.executor.latest_checkpoint(self._ctx(run_id), run_id)
             state = HarnessState.model_validate(checkpoint.payload)
             if value == EVIDENCE:
                 return list(state.evidence_ids)

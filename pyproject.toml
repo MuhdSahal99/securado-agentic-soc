@@ -66,4 +66,5 @@ addopts = "-ra --strict-markers"
 markers = [
   "integration: needs Postgres/Redis (skipped unless SECURADO_DATABASE_URL is set)",
   "e2e: end-to-end scenarios",
+  "load: full-size load run (make load)",
 ]

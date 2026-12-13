@@ -7,7 +7,7 @@ Every file in the repo with a one-line purpose. **(P3)** marks files added in Ph
 - `.env.example`: Documented environment variables, no secrets
 - `.gitignore`: Ignored files
 - `CLAUDE.md`: Repo rules and non-negotiables
-- `Makefile`: install, fmt, lint, test, test-int targets
+- `Makefile`: install, fmt, lint, test, test-int and load targets
 - `README.md`: Project overview and quick start
 - `docker-compose.yml`: Local Postgres and Redis
 - `pyproject.toml`: Dependencies and tool config (ruff, mypy, pytest)
@@ -64,6 +64,7 @@ Every file in the repo with a one-line purpose. **(P3)** marks files added in Ph
 - `docs/decisions/ADR-0024-guardrails-for-untrusted-text.md` **(P6)**: ADR-0024: guardrails for untrusted text
 - `docs/decisions/ADR-0025-tenant-isolation-suite.md` **(P6)**: ADR-0025: tenant isolation suite; a foreign id looks unknown
 - `docs/decisions/ADR-0026-failure-drills.md` **(P6)**: ADR-0026: failure drills, and what failure must look like
+- `docs/decisions/ADR-0027-load-tests.md` **(P6)**: ADR-0027: load tests, baseline numbers, and the fast-approval fix
 - `docs/manifest.md` **(P3)**: This file: every file with its purpose
 - `docs/phase5-summary.md` **(P5)**: Phase 5 summary: what was built, how a case flows, how to check it, known gaps
 
@@ -245,6 +246,11 @@ Every file in the repo with a one-line purpose. **(P3)** marks files added in Ph
 - `tests/isolation/test_isolation_memory.py` **(P6)**: Isolation probes on the in-memory stack
 - `tests/isolation/test_isolation_postgres.py` **(P6)**: Isolation probes and tenant_id schema check on Postgres (integration)
 - `tests/isolation/test_tenant_scoped_interfaces.py` **(P6)**: Every store and gateway method takes the tenant first
+- `tests/load/conftest.py` **(P6)**: Puts the use-case helpers on the path for load tests
+- `tests/load/load_driver.py` **(P6)**: Load driver: tenants, incidents, worker threads, approvers, sweeper, simulated time, report
+- `tests/load/test_load_full.py` **(P6)**: Full-size load run for make load, with a JSON report
+- `tests/load/test_load_postgres.py` **(P6)**: Competing workers on Postgres (integration)
+- `tests/load/test_load_smoke.py` **(P6)**: Small load runs in make test, including a noisy tenant
 - `tests/orchestrator/conftest.py` **(P5)**: Orchestrator test fixtures
 - `tests/orchestrator/orchestrator_support.py` **(P5)**: Shared profiles and workflow catalog for orchestrator tests
 - `tests/orchestrator/test_conditions.py` **(P5)**: Branch condition evaluation
