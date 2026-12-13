@@ -7,7 +7,7 @@ data and are stored truncated.
 
 from enum import StrEnum
 
-from pydantic import Field
+from pydantic import Field, JsonValue
 
 from securado.contracts.base import ApprovalId, Contract, EvidenceId, RunId, TaskId, UtcDatetime
 from securado.gateways.llm.client import ToolUse
@@ -45,6 +45,8 @@ class StepRecord(Contract):
     tool_results: tuple[ToolRecord, ...] = ()
     input_tokens: int = Field(default=0, ge=0)
     output_tokens: int = Field(default=0, ge=0)
+    output_errors: tuple[str, ...] = ()
+    """Why a final answer was rejected by verification (empty if none)."""
 
 
 class HarnessState(Contract):
@@ -55,6 +57,8 @@ class HarnessState(Contract):
     steps: tuple[StepRecord, ...] = ()
     usage: BudgetUsage = Field(default_factory=BudgetUsage)
     final_answer: str | None = None
+    final_output: JsonValue = None
+    """The verified JSON output of a delegated task (harness/verification.py)."""
     parked_at: UtcDatetime | None = None
     """Set when the run parks for approval; cleared on resume."""
     waited_seconds: float = Field(default=0.0, ge=0)

@@ -1,6 +1,6 @@
 # Investigation role profile (spec section 6). Versioned: bump version on any change.
 role: investigation
-version: "0.2.0"
+version: "0.3.0"
 model_tier: standard
 risk_ceiling: destructive   # may PROPOSE any action; policy and approvals decide
 system_prompt: |
@@ -34,3 +34,40 @@ budget:
 max_context_tokens: 60000
 max_output_tokens: 4096
 keep_recent_steps: 4
+# Final answer of a delegated task (harness/verification.py). Evidence ids
+# must have been collected in the run.
+output_schema:
+  type: object
+  additionalProperties: false
+  required: [verdict, summary, hypotheses, findings]
+  properties:
+    verdict: {enum: [true_positive, benign_true_positive, false_positive, inconclusive]}
+    summary: {type: string, minLength: 1, maxLength: 2000}
+    hypotheses:
+      type: array
+      maxItems: 10
+      items:
+        type: object
+        additionalProperties: false
+        required: [statement, confidence, status]
+        properties:
+          statement: {type: string, minLength: 1, maxLength: 1000}
+          confidence: {type: number, minimum: 0, maximum: 1}
+          status: {enum: [proposed, supported, refuted, inconclusive]}
+          supporting_evidence_ids: {type: array, maxItems: 20, items: {type: string}}
+          contradicting_evidence_ids: {type: array, maxItems: 20, items: {type: string}}
+    findings:
+      type: array
+      maxItems: 10
+      items:
+        type: object
+        additionalProperties: false
+        required: [statement, confidence, evidence_ids]
+        properties:
+          statement: {type: string, minLength: 1, maxLength: 1000}
+          confidence: {type: number, minimum: 0, maximum: 1}
+          evidence_ids: {type: array, minItems: 1, maxItems: 20, items: {type: string}}
+    approval_ids:
+      type: array
+      maxItems: 10
+      items: {type: string}

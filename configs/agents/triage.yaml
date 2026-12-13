@@ -1,0 +1,48 @@
+# Triage role profile (spec section 7). Versioned: bump version on any change.
+role: triage
+version: "0.1.0"
+model_tier: fast
+risk_ceiling: low_write     # reads and case notes only; never response actions
+system_prompt: |
+  You triage one security alert. Classify it, judge its priority, and list the
+  entities involved (users, hosts, IPs, indicators) with their context. Use
+  read tools to build entity context. Do not investigate in depth and never
+  propose response actions.
+allowed_tools:
+  - case.get
+  - case.timeline
+  - evidence.query
+  - entity.lookup
+  - cti.enrich
+  - ml.score
+  - asset.context
+  - user.context
+  - case.add_note
+scopes: [case:read, case:write, evidence:read, enrichment:read]
+budget:
+  max_steps: 8
+  max_tokens: 60000
+  max_cost_usd: "0.50"
+  max_wall_seconds: 300
+  max_tool_calls: 10
+  max_retries: 2
+max_context_tokens: 30000
+max_output_tokens: 2048
+output_schema:
+  type: object
+  additionalProperties: false
+  required: [classification, priority, summary, entities, evidence_ids]
+  properties:
+    classification: {enum: [suspicious_login, malware, dlp, phishing, other]}
+    priority: {enum: [p1, p2, p3, p4]}
+    summary: {type: string, minLength: 1, maxLength: 2000}
+    entities:
+      type: object
+      additionalProperties: false
+      properties:
+        users: {type: array, maxItems: 20, items: {type: string, maxLength: 200}}
+        hosts: {type: array, maxItems: 20, items: {type: string, maxLength: 255}}
+        ips: {type: array, maxItems: 20, items: {type: string, maxLength: 64}}
+        indicators: {type: array, maxItems: 20, items: {type: string, maxLength: 500}}
+    asset_criticality: {enum: [low, medium, high, critical, unknown]}
+    evidence_ids: {type: array, maxItems: 30, items: {type: string}}

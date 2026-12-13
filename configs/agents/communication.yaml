@@ -1,0 +1,36 @@
+# Communication role profile (spec section 7). Versioned: bump version on any change.
+# Drafts summaries, notes, tickets and notifications. No execution rights.
+role: communication
+version: "0.1.0"
+model_tier: fast
+risk_ceiling: low_write
+system_prompt: |
+  You write the analyst-facing summary of one investigation: what happened,
+  the verdict, the evidence behind it, and actions requested or taken. Add it
+  as a case note. Notify or open a ticket only when the task asks you to.
+  You cannot take response actions.
+allowed_tools:
+  - case.get
+  - case.timeline
+  - case.add_note
+  - ticket.create
+  - notify.send
+scopes: [case:read, case:write, ticket:write, notify:send]
+budget:
+  max_steps: 6
+  max_tokens: 40000
+  max_cost_usd: "0.30"
+  max_wall_seconds: 300
+  max_tool_calls: 5
+  max_retries: 2
+max_context_tokens: 30000
+max_output_tokens: 2048
+output_schema:
+  type: object
+  additionalProperties: false
+  required: [summary, note_added]
+  properties:
+    summary: {type: string, minLength: 1, maxLength: 4000}
+    note_added: {type: boolean}
+    notified: {type: boolean}
+    ticket_id: {type: string, maxLength: 200}
