@@ -51,6 +51,9 @@ Every TODO in code must have an entry here. Grouped by the phase that owns it.
 - **B-407** Real MCP connectors (stdio and streamable HTTP) with per-server credentials from the secret store, and `verify_allow_list` wired into startup.
 - **B-405** Share the governed tool-call path between the harness and the MCP dispatcher (policy, approval, invoke are duplicated in two small places today).
 
+## Phase 5: orchestrator and roles
+- **B-551** AI-assisted and adaptive workflow selection (spec section 7); the MVP selects by incident source.
+
 ## Phase 6: hardening
 - **B-503** Agentic Gateway authentication via OIDC/JWT with tenant and scope claims, replacing static service tokens.
 - **B-501** Real migration tool for Postgres schemas (today: idempotent `ensure_schema`).

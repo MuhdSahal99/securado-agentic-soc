@@ -1,0 +1,79 @@
+# Use case 1 (spec section 10): suspicious login / impossible travel.
+name: suspicious_login
+version: 1.0.0
+description: Triage, test compromise against travel or VPN, validate independently, report.
+match:
+  sources: [identity, azure_ad, okta]
+start: intake
+max_delegations: 6
+max_cost_usd: "6.00"
+nodes:
+  - id: intake
+    kind: step
+    function: intake
+    next: triage
+
+  - id: triage
+    kind: agent
+    role: triage
+    objective: Triage this sign-in alert. Classify it, set a priority and build user and asset context.
+    inputs: {incident: incident}
+    next: route
+
+  - id: route
+    kind: branch
+    cases:
+      - when: {path: triage.classification, op: eq, value: suspicious_login}
+        goto: investigate
+    default: escalate
+
+  - id: investigate
+    kind: agent
+    role: investigation
+    max_visits: 2
+    objective: >-
+      Decide whether this sign-in is account compromise or legitimate travel or VPN
+      use. Test both hypotheses with evidence. If compromise is supported, propose
+      disabling the account.
+    inputs: {incident: incident, triage: triage, challenge: validate}
+    next: validate
+
+  - id: validate
+    kind: agent
+    role: verdict_validation
+    max_visits: 2
+    objective: Independently challenge the investigation's verdict and citations.
+    inputs: {incident: incident, investigation: investigate}
+    next: decide
+
+  - id: decide
+    kind: branch
+    max_visits: 2
+    cases:
+      - when: {path: validate.agrees, op: eq, value: true}
+        goto: communicate
+      - when: {path: visits.investigate, op: lt, value: 2}
+        goto: investigate
+    default: review
+
+  - id: review
+    kind: approval
+    summary: Investigation and validation disagree. Confirm the investigation's verdict.
+    group: soc-l2
+    rejected: escalate
+    next: communicate
+
+  - id: communicate
+    kind: agent
+    role: communication
+    objective: Write the analyst summary for this case and add it as a case note.
+    inputs: {incident: incident, investigation: investigate, validation: validate}
+    next: done
+
+  - id: done
+    kind: end
+    outcome: verdict
+
+  - id: escalate
+    kind: end
+    outcome: escalate
