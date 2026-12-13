@@ -8,7 +8,8 @@ the injected Clock, so workers need synced clocks (NTP); lease lengths are
 tens of seconds, far above normal skew.
 """
 
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
+from datetime import datetime
 
 import psycopg
 from psycopg.types.json import Jsonb
@@ -114,6 +115,29 @@ def _write(conn: psycopg.Connection, before: RunRecord, after: RunRecord) -> Non
         raise FencingTokenRejectedError("concurrent update lost", details={"run_id": run.id})
 
 
+def _read(conn: psycopg.Connection, tenant_id: str, run_id: str) -> RunRecord:
+    row = conn.execute(_READ_ONE, (run_id, tenant_id)).fetchone()
+    if row is None:
+        raise NotFoundError("run not found", details={"run_id": run_id})
+    return RunRecord.model_validate(row[0])
+
+
+def _wake_parent(
+    conn: psycopg.Connection, before: RunRecord, after: RunRecord, now: datetime
+) -> None:
+    """In the child's transaction: a child that just ended requeues a waiting parent."""
+    parent_id = after.task.parent_run_id
+    if parent_id is None or before.run.is_terminal or not after.run.is_terminal:
+        return
+    row = conn.execute(_LOCK_ONE, (parent_id, after.run.tenant_id)).fetchone()
+    if row is None:
+        return
+    parent = RunRecord.model_validate(row[0])
+    woken = core.wake_parent(parent, after, now)
+    if woken is not None:
+        _write(conn, parent, woken)
+
+
 class PostgresExecutor:
     def __init__(self, dsn: str, ids: IdFactory, clock: Clock) -> None:
         self._dsn = dsn
@@ -154,6 +178,7 @@ class PostgresExecutor:
                 record = RunRecord.model_validate(row[0])
                 updated, lease = core.claim(record, worker_id, now, lease_seconds)
                 _write(conn, record, updated)
+                _wake_parent(conn, record, updated, now)
             if lease is not None:
                 return lease
         return None
@@ -170,6 +195,7 @@ class PostgresExecutor:
             record = self._lock(conn, ctx.tenant_id, run_id)
             updated, lease = core.claim(record, worker_id, now, lease_seconds)
             _write(conn, record, updated)
+            _wake_parent(conn, record, updated, now)
         return lease
 
     def heartbeat(self, lease: Lease, lease_seconds: int = DEFAULT_LEASE_SECONDS) -> Lease:
@@ -230,6 +256,19 @@ class PostgresExecutor:
             lease.tenant_id, lease.run_id, lambda r: core.finish(r, lease, target, reason, now)
         ).run
 
+    def wait_for_children(self, lease: Lease, child_run_ids: Sequence[str], reason: str) -> Run:
+        """Lock order: parent row, then plain reads of the children. A child that
+        ends concurrently either commits first (we see it and don't park) or
+        waits for the parent lock and then wakes the parked parent."""
+        now = self._clock.now()
+        with psycopg.connect(self._dsn) as conn, conn.transaction():
+            record = self._lock(conn, lease.tenant_id, lease.run_id)
+            children = [_read(conn, lease.tenant_id, c) for c in child_run_ids]
+            updated = core.wait_for_children(record, lease, children, reason, now)
+            if updated is not record:
+                _write(conn, record, updated)
+        return updated.run
+
     def resume_waiting(self, ctx: TenantContext, run_id: str) -> Run:
         now = self._clock.now()
         return self._update(ctx.tenant_id, run_id, lambda r: core.resume_waiting(r, now)).run
@@ -264,4 +303,5 @@ class PostgresExecutor:
             record = self._lock(conn, tenant_id, run_id)
             updated = change(record)
             _write(conn, record, updated)
+            _wake_parent(conn, record, updated, self._clock.now())
         return updated

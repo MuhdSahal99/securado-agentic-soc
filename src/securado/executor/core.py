@@ -5,6 +5,7 @@ result back with a compare-and-swap on the fencing token. Keeping the rules
 here means the in-memory and Postgres executors cannot drift apart.
 """
 
+from collections.abc import Sequence
 from datetime import datetime, timedelta
 
 from securado.common.errors import FencingTokenRejectedError, TerminalError
@@ -95,6 +96,32 @@ def finish(
 def resume_waiting(record: RunRecord, now: datetime) -> RunRecord:
     run = record.run.transition(RunState.QUEUED, at=now, reason="approval decided")
     return record.model_copy(update={"run": run, "attempts": 0})
+
+
+def wait_for_children(
+    record: RunRecord, lease: Lease, children: Sequence[RunRecord], reason: str, now: datetime
+) -> RunRecord:
+    """Park a parent until one of ``children`` ends. If one already ended, change nothing.
+
+    Children must belong to the parent's tenant and name it as their parent.
+    """
+    check_lease(record, lease, now)
+    for child in children:
+        if child.run.tenant_id != record.run.tenant_id or child.task.parent_run_id != record.run.id:
+            raise RunNotLeasableError(f"{child.run.id} is not a child of {record.run.id}")
+    if not children or any(c.run.is_terminal for c in children):
+        return record
+    return _released(
+        record, record.run.transition(RunState.WAITING_CHILDREN, at=now, reason=reason)
+    )
+
+
+def wake_parent(parent: RunRecord, child: RunRecord, now: datetime) -> RunRecord | None:
+    """Requeue a parent waiting on children when ``child`` has ended; else None."""
+    if not child.run.is_terminal or parent.run.state is not RunState.WAITING_CHILDREN:
+        return None
+    run = parent.run.transition(RunState.QUEUED, at=now, reason=f"child {child.run.id} ended")
+    return parent.model_copy(update={"run": run, "attempts": 0})
 
 
 def cancel(record: RunRecord, reason: str, now: datetime) -> RunRecord:

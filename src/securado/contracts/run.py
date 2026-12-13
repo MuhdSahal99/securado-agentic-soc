@@ -21,6 +21,7 @@ class RunState(StrEnum):
     QUEUED = "queued"
     RUNNING = "running"
     WAITING_APPROVAL = "waiting_approval"
+    WAITING_CHILDREN = "waiting_children"
     SUCCEEDED = "succeeded"
     FAILED = "failed"
     CANCELLED = "cancelled"
@@ -32,8 +33,9 @@ TERMINAL_STATES = frozenset({_S.SUCCEEDED, _S.FAILED, _S.CANCELLED, _S.SUPERSEDE
 _STOP = frozenset({_S.FAILED, _S.CANCELLED, _S.SUPERSEDED})
 TRANSITIONS: Mapping[RunState, frozenset[RunState]] = {
     _S.QUEUED: _STOP | {_S.RUNNING},
-    _S.RUNNING: _STOP | {_S.QUEUED, _S.WAITING_APPROVAL, _S.SUCCEEDED},
+    _S.RUNNING: _STOP | {_S.QUEUED, _S.WAITING_APPROVAL, _S.WAITING_CHILDREN, _S.SUCCEEDED},
     _S.WAITING_APPROVAL: _STOP | {_S.RUNNING, _S.QUEUED},
+    _S.WAITING_CHILDREN: _STOP | {_S.QUEUED},
     **{state: frozenset() for state in TERMINAL_STATES},
 }
 
