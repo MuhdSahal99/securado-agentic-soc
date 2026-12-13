@@ -104,6 +104,9 @@ class AgentHarness:
             actor_kind=ActorKind.AGENT,
         )
         task = self._d.executor.get(ctx, lease.run_id).task
+        profile = self._d.profiles.get(task.role)
+        if profile is not None:
+            ctx = ctx.model_copy(update={"scopes": profile.scopes})
         state = self._restore(ctx, lease, task)
         attrs = {"securado.role": task.role.value, "securado.attempt": lease.attempt}
         with self._d.tracer.span(
