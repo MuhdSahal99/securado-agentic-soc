@@ -1,0 +1,26 @@
+# Fixture answers for mock read tools, per tenant. Test and local use only.
+# Text here is untrusted tool output, the same as real backend data.
+tenants:
+  acme:
+    evidence.query:
+      default:
+        summary: "3 sign-ins for alice in 24h: Muscat 08:02, Frankfurt 08:41, Muscat 09:10"
+        result_count: 3
+    entity.lookup:
+      "user:alice": {summary: "Alice Rahman, finance analyst, MFA enrolled", attributes: {department: finance}}
+      "host:ws-042": {summary: "Windows 11 workstation assigned to alice", attributes: {os: windows}}
+    cti.enrich:
+      "ip:203.0.113.7": {summary: "Hosting provider IP, seen in 2 credential-stuffing reports", attributes: {reputation: suspicious}}
+    graph.neighbors:
+      "user:alice": {summary: "alice -> ws-042, alice -> 203.0.113.7 (new)", attributes: {edges: 2}}
+    ml.score:
+      "user:alice": {score: 0.82, summary: "Login pattern unusual for this user"}
+      default: {score: 0.1, summary: "Nothing unusual"}
+    asset.context:
+      ws-042: {criticality: high, owner: finance, summary: "Finance workstation with payment app access"}
+      dc-01: {criticality: critical, owner: it-ops, summary: "Domain controller"}
+    user.context:
+      alice: {summary: "Finance analyst; travels rarely; last password change 30 days ago", attributes: {privileged: false}}
+  globex:
+    evidence.query:
+      default: {summary: "No matching events", result_count: 0}
