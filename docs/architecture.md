@@ -55,8 +55,20 @@ recorded. The build spec is the source of truth; this page tracks what exists.
 | `harness/context.py` | Layered system prompt, untrusted-data wrapping, compaction, role profiles (`configs/agents/`) |
 | `executor/` | `DurableExecutor` interface, pure lease/fencing rules (`core.py`), in-memory and Postgres executors (row locks, `SKIP LOCKED`, fencing compare-and-swap) |
 | `harness/loop.py` | The agent loop: context, LLM Gateway, policy per tool call, Tool Gateway with fencing token, checkpoint, audit and spans every step |
-| `gateways/llm/gateway.py`, `gateways/tool/interface.py` | Thin LLM Gateway and the `ToolGateway` protocol the loop calls (full gateways in Phase 3) |
+| `gateways/tool/interface.py` | The `ToolGateway` protocol the loop calls |
 | `harness/policy.py` | Default-deny policy engine over `configs/policies/*.yaml`, most-restrictive combination, code floors |
+
+## Built in Phase 3 (gateways)
+
+| Package | What it gives |
+|---|---|
+| `gateways/tool/registry.py`, `configs/tools/` | Reviewed tool manifests: version, risk class, JSON Schemas, scopes, roles, limits (ADR-0008) |
+| `gateways/tool/gateway.py` | `RegistryToolGateway`: tenant, fencing, authz, schemas, rate limit, write idempotency, timeouts, output limits, audit (ADR-0009) |
+| `gateways/tool/idempotency.py`, `ratelimit.py`, `adapter.py` | Idempotency store, token-bucket limiter, `ToolAdapter` protocol |
+| `tools/mock/`, `configs/mock/` | Mock adapters for all 17 tools: fixture reads, RiskPulse case tools, recording action backend |
+| `gateways/llm/gateway.py`, `config.py`, `configs/llm/` | Tier routing, fallback, retries with backoff, timeouts, redaction, per-tenant limit, prices, hash-only logs (ADR-0010) |
+| `gateways/agentic/` | FastAPI create / inspect / cancel / SSE for runs, token to tenant and scopes, quotas (ADR-0011) |
+| `runtime/local.py` | Composition root wiring the real harness and all three gateways over in-memory stores and mocks |
 
 ## Key rules (see CLAUDE.md)
 
@@ -74,4 +86,5 @@ ADR-0001 durable executor, ADR-0002 ids and time injection,
 ADR-0003 audit hash chain, ADR-0004 LLM data residency,
 ADR-0005 own harness now and LangGraph for orchestration in Phase 5,
 ADR-0006 tracing with OpenTelemetry and self-hosted Langfuse,
-ADR-0007 policy combination and floors.
+ADR-0007 policy combination and floors, ADR-0008 tool manifests,
+ADR-0009 Tool Gateway checks, ADR-0010 LLM Gateway, ADR-0011 Agentic Gateway.

@@ -50,6 +50,8 @@ class RoleProfile(Contract):
     version: str = Field(min_length=1, max_length=50)
     system_prompt: str = Field(min_length=1, max_length=20_000)
     allowed_tools: tuple[str, ...] = ()
+    scopes: frozenset[str] = frozenset()
+    """Scopes the agent acts with at the Tool Gateway (B-206)."""
     risk_ceiling: RiskClass = RiskClass.READ
     model_tier: ModelTier = ModelTier.STANDARD
     budget: Budget = Field(default_factory=Budget)

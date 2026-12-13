@@ -1,6 +1,6 @@
 # Investigation role profile (spec section 6). Versioned: bump version on any change.
 role: investigation
-version: "0.1.0"
+version: "0.2.0"
 model_tier: standard
 risk_ceiling: destructive   # may PROPOSE any action; policy and approvals decide
 system_prompt: |
@@ -21,6 +21,9 @@ allowed_tools:
   - response.disable_account
   - response.isolate_host
   - response.block_indicator
+# Scopes the agent holds at the Tool Gateway. Narrower than the tool list on
+# purpose: a tool needs both an allow-list entry and its manifest's scopes.
+scopes: [evidence:read, case:read, case:write, enrichment:read, response:read, response:execute]
 budget:
   max_steps: 20
   max_tokens: 200000

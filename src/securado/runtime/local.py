@@ -1,0 +1,117 @@
+"""Local stack: the real harness and gateways over in-memory stores and mock
+tools (Phase 3 batch 6). Used by acceptance tests and local runs.
+
+Everything goes through the Agentic Gateway (runs), the LLM Gateway (model)
+and the Tool Gateway (tools). Swap the executor and audit sink for Postgres
+ones, or the LLM client for Bedrock, without touching anything else.
+"""
+
+from dataclasses import dataclass, field
+from decimal import Decimal
+from pathlib import Path
+
+from securado.audit.writer import AuditSink, InMemoryAuditSink
+from securado.common.clock import Clock
+from securado.common.ids import IdFactory
+from securado.executor.interface import DurableExecutor
+from securado.executor.memory import InMemoryExecutor
+from securado.gateways.agentic.service import AgenticDeps, AgenticGateway, AgenticQuotas
+from securado.gateways.llm.client import LLMClient
+from securado.gateways.llm.config import LLMGatewayConfig, load_llm_config
+from securado.gateways.llm.gateway import LLMGateway, LLMGatewayDeps, Sleep
+from securado.gateways.tool.gateway import RegistryToolGateway, ToolGatewayDeps
+from securado.gateways.tool.idempotency import InMemoryIdempotencyStore
+from securado.gateways.tool.ratelimit import InMemoryRateLimiter
+from securado.gateways.tool.registry import load_registry
+from securado.harness.budgets import InMemoryTenantLedger, TenantLimits
+from securado.harness.context import load_role_profile
+from securado.harness.loop import AgentHarness, HarnessDeps
+from securado.harness.policy import PolicyEngine, load_policy
+from securado.harness.termination import StallConfig
+from securado.harness.tracing import RunTracer
+from securado.riskpulse_client.mock import MockRiskPulse
+from securado.tools.mock import MockActionBackend, build_mock_adapters, load_fixtures
+
+
+@dataclass(frozen=True)
+class LocalOptions:
+    llm_config: LLMGatewayConfig | None = None
+    quotas: AgenticQuotas = field(default_factory=AgenticQuotas)
+    tenant_limits: TenantLimits = field(
+        default_factory=lambda: TenantLimits(
+            max_tokens_per_day=5_000_000, max_cost_usd_per_day=Decimal(50)
+        )
+    )
+    stall: StallConfig = field(default_factory=StallConfig)
+    executor: DurableExecutor | None = None
+    audit: AuditSink | None = None
+
+
+@dataclass(frozen=True)
+class LocalStack:
+    executor: DurableExecutor
+    audit: AuditSink
+    riskpulse: MockRiskPulse
+    backend: MockActionBackend
+    tools: RegistryToolGateway
+    llm: LLMGateway
+    harness: AgentHarness
+    agentic: AgenticGateway
+
+
+def build_local_stack(
+    root: Path,
+    *,
+    client: LLMClient,
+    ids: IdFactory,
+    clock: Clock,
+    tracer: RunTracer,
+    sleep: Sleep,
+    options: LocalOptions | None = None,
+) -> LocalStack:
+    opts = options or LocalOptions()
+    configs = root / "configs"
+    executor = opts.executor or InMemoryExecutor(ids, clock)
+    audit = opts.audit or InMemoryAuditSink(ids, clock)
+    riskpulse = MockRiskPulse(clock)
+    backend = MockActionBackend()
+    adapters = build_mock_adapters(
+        fixtures=load_fixtures(configs / "mock" / "fixtures.yaml"),
+        riskpulse=riskpulse,
+        backend=backend,
+        ids=ids,
+        clock=clock,
+    )
+    tools = RegistryToolGateway(
+        ToolGatewayDeps(
+            registry=load_registry(configs / "tools"),
+            adapters=adapters,
+            executor=executor,
+            idempotency=InMemoryIdempotencyStore(),
+            limiter=InMemoryRateLimiter(clock),
+            audit=audit,
+            clock=clock,
+            ids=ids,
+        )
+    )
+    llm_config = opts.llm_config or load_llm_config(configs / "llm" / "models.yaml")
+    llm = LLMGateway(LLMGatewayDeps(client, llm_config, InMemoryRateLimiter(clock), clock, sleep))
+    profiles = [load_role_profile(p) for p in sorted((configs / "agents").glob("*.yaml"))]
+    harness = AgentHarness(
+        HarnessDeps(
+            executor=executor,
+            llm=llm,
+            tools=tools,
+            policy=PolicyEngine(load_policy(configs / "policies" / "default.yaml")),
+            audit=audit,
+            tracer=tracer,
+            clock=clock,
+            ids=ids,
+            prices=llm_config.price_table(),
+            ledger=InMemoryTenantLedger({}, default=opts.tenant_limits),
+            profiles={p.role: p for p in profiles},
+            stall=opts.stall,
+        )
+    )
+    agentic = AgenticGateway(AgenticDeps(executor, audit, ids, clock, opts.quotas))
+    return LocalStack(executor, audit, riskpulse, backend, tools, llm, harness, agentic)
