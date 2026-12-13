@@ -111,9 +111,9 @@ def invoke(rig, call, ctx=CTX):
     return asyncio.run(rig.gateway.invoke(ctx, call))
 
 
-def grant(rig, name, args, approver="lead-1"):
+def grant(rig, name, args, approver="lead-1", registry=REGISTRY):
     """Record an approved action for this run, as a human approver would."""
-    manifest = REGISTRY.get(name)
+    manifest = registry.get(name)
     now = rig.clock.now()
     action = rig.actions.record(
         CTX,

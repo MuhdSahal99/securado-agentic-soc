@@ -70,6 +70,17 @@ recorded. The build spec is the source of truth; this page tracks what exists.
 | `gateways/agentic/` | FastAPI create / inspect / cancel / SSE for runs, token to tenant and scopes, quotas (ADR-0011) |
 | `runtime/local.py` | Composition root wiring the real harness and all three gateways over in-memory stores and mocks |
 
+## Built in Phase 4 (approvals and MCP)
+
+| Package | What it gives |
+|---|---|
+| `approvals/` | Approval and action stores (memory, Postgres), `ApprovalGate` checked by the Tool Gateway (ADR-0012, ADR-0014) |
+| `harness/approvals.py` | `ApprovalService`: open, decide (two-person, separation of duties), expire, resume parked runs (ADR-0013) |
+| `harness/loop.py` | Parks runs on `REQUIRE_APPROVAL`, runs the exact approved call on resume, approval wait excluded from wall time |
+| `gateways/agentic/approvals_api.py` | List, read and decide approvals over HTTP (ADR-0015) |
+| `gateways/mcp/server.py`, `dispatch.py` | MCP server: sessions are leased runs, tools via profile allow-list, policy, approvals, Tool Gateway (ADR-0016) |
+| `gateways/mcp/client.py`, `configs/mcp/` | MCP client: allow-listed servers, pinned schemas, external tools as untrusted Tool Gateway tools (ADR-0017) |
+
 ## Key rules (see CLAUDE.md)
 
 1. The model proposes; only the policy engine allows. Default deny.
@@ -87,4 +98,7 @@ ADR-0003 audit hash chain, ADR-0004 LLM data residency,
 ADR-0005 own harness now and LangGraph for orchestration in Phase 5,
 ADR-0006 tracing with OpenTelemetry and self-hosted Langfuse,
 ADR-0007 policy combination and floors, ADR-0008 tool manifests,
-ADR-0009 Tool Gateway checks, ADR-0010 LLM Gateway, ADR-0011 Agentic Gateway.
+ADR-0009 Tool Gateway checks, ADR-0010 LLM Gateway, ADR-0011 Agentic Gateway,
+ADR-0012 approval and action stores, ADR-0013 approval service,
+ADR-0014 approval enforcement, ADR-0015 approvals API, ADR-0016 MCP server,
+ADR-0017 MCP client allow-list.

@@ -1,0 +1,13 @@
+# Allow-listed external MCP servers (ADR-0017).
+# Each binding maps a reviewed manifest in configs/tools to one remote tool,
+# pinned to sha256 of the remote input schema. Unbound remote tools are never
+# exposed; a changed schema is refused at startup.
+#
+# servers:
+#   - name: threat-intel
+#     tenants: [acme]
+#     tools:
+#       - tool: ext.ti_lookup
+#         remote_name: lookup
+#         input_schema_sha256: <64 hex chars>
+servers: []

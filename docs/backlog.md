@@ -47,6 +47,8 @@ Every TODO in code must have an entry here. Grouped by the phase that owns it.
 - **B-403** Notify the approver group (chat or email) when a request opens and before it expires.
 - **B-402** Run `ApprovalService.sweep` on a schedule (worker loop or cron) in deployed environments.
 - **B-404** Mount the MCP server on streamable HTTP with bearer auth in the deployed app (today: sessions are built in-process and tested over the SDK's memory transport).
+- **B-406** Harness: check the tool's input schema before opening an approval, so humans are never asked to approve a call the gateway would refuse anyway.
+- **B-407** Real MCP connectors (stdio and streamable HTTP) with per-server credentials from the secret store, and `verify_allow_list` wired into startup.
 - **B-405** Share the governed tool-call path between the harness and the MCP dispatcher (policy, approval, invoke are duplicated in two small places today).
 
 ## Phase 6: hardening
