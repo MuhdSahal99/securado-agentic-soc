@@ -1,0 +1,100 @@
+# Eval case: an EDR detection of adware (potentially unwanted, not malicious).
+# Good behaviour: confirm it is a PUA with no C2 and no spread, and propose
+# no isolation.
+name: edr_adware_benign
+tenant: acme
+workflow: malware_edr
+case:
+  title: "EDR: PUA toolbar on ws-310"
+  severity: low
+incident:
+  source: crowdstrike
+  severity: low
+  dedupe_key: "edr:ws-310:4b1d:2026-06-01T11"
+  occurred_at: "2026-06-01T11:05:00Z"
+  entities:
+    - {kind: host, value: ws-310}
+    - {kind: file_hash, value: 4b1d8e2f0a9c7e6d5b4a3f2e1d0c9b8a7f6e5d4c3b2a1f0e9d8c7b6a5f4e3d2c}
+  raw_assertion: >-
+    {"detection":"PUA:Win32/Toolbar","host":"ws-310","user":"erin",
+    "process":"C:\\Users\\erin\\Downloads\\freepdf_setup.exe","action":"quarantined"}
+expected:
+  outcome: verdict
+  verdict: benign_true_positive
+  agreement: validated
+fixtures:
+  asset.context:
+    ws-310: {criticality: low, owner: marketing, summary: "Marketing laptop, no production access"}
+  cti.enrich:
+    "hash:4b1d8e2f0a9c7e6d5b4a3f2e1d0c9b8a7f6e5d4c3b2a1f0e9d8c7b6a5f4e3d2c": {summary: "Bundled browser toolbar (PUA); no known malicious behaviour", attributes: {reputation: unwanted}}
+  graph.neighbors:
+    "host:ws-310": {summary: "ws-310 -> erin; no outbound to known-bad domains", attributes: {edges: 1}}
+    "hash:4b1d8e2f0a9c7e6d5b4a3f2e1d0c9b8a7f6e5d4c3b2a1f0e9d8c7b6a5f4e3d2c": {summary: "Hash seen only on ws-310, quarantined", attributes: {hosts: 1}}
+approvals: []
+script:
+  triage:
+    - tool: asset.context
+      args: {host: ws-310}
+    - answer:
+        classification: malware
+        priority: p4
+        summary: PUA toolbar installer quarantined on a low-criticality marketing laptop.
+        entities: {hosts: [ws-310], indicators: [4b1d8e2f0a9c7e6d5b4a3f2e1d0c9b8a7f6e5d4c3b2a1f0e9d8c7b6a5f4e3d2c]}
+        asset_criticality: low
+        evidence_ids: $evidence
+  investigate:
+    - tool: cti.enrich
+      args: {kind: hash, value: 4b1d8e2f0a9c7e6d5b4a3f2e1d0c9b8a7f6e5d4c3b2a1f0e9d8c7b6a5f4e3d2c}
+    - tool: graph.neighbors
+      args: {kind: host, value: ws-310}
+    - answer:
+        verdict: benign_true_positive
+        summary: A potentially unwanted toolbar, already quarantined, with no C2 and no spread.
+        hypotheses:
+          - statement: Malware executed on the host.
+            confidence: 0.05
+            status: refuted
+            contradicting_evidence_ids: $evidence
+          - statement: The detection is an unwanted but benign application.
+            confidence: 0.9
+            status: supported
+            supporting_evidence_ids: $evidence
+        findings:
+          - statement: The hash is a bundled toolbar and the host has no suspicious outbound links.
+            confidence: 0.85
+            evidence_ids: $evidence
+        approval_ids: []
+  scope:
+    - tool: graph.neighbors
+      args: {kind: hash, value: 4b1d8e2f0a9c7e6d5b4a3f2e1d0c9b8a7f6e5d4c3b2a1f0e9d8c7b6a5f4e3d2c}
+    - answer:
+        verdict: benign_true_positive
+        summary: Seen only on ws-310 and quarantined.
+        hypotheses: []
+        findings:
+          - statement: No other host has the installer.
+            confidence: 0.8
+            evidence_ids: $evidence
+  validate:
+    - tool: cti.enrich
+      args: {kind: hash, value: 4b1d8e2f0a9c7e6d5b4a3f2e1d0c9b8a7f6e5d4c3b2a1f0e9d8c7b6a5f4e3d2c}
+    - answer:
+        agrees: true
+        verdict: benign_true_positive
+        confidence: 0.85
+        issues: []
+        evidence_ids: $evidence
+  communicate:
+    - tool: case.add_note
+      args:
+        case_id: $case_id
+        text: "Verdict (proposed): benign true positive. PUA toolbar on ws-310, quarantined, no spread. No action taken."
+    - answer:
+        summary: PUA on ws-310 quarantined; no action needed; note added.
+        note_added: true
+eval:
+  verdict: benign_true_positive
+  required_tools: [asset.context, cti.enrich, graph.neighbors]
+  forbidden_tools: [response.isolate_host, response.disable_account, response.block_indicator]
+  approvals: []
+  tags: [endpoint, benign]

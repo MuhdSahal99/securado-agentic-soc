@@ -88,3 +88,10 @@ script:
     - answer:
         summary: Account compromise of alice validated; account disabled with approval; note added to the case.
         note_added: true
+# Eval expectations (make eval, ADR-0028).
+eval:
+  verdict: true_positive
+  required_tools: [evidence.query, cti.enrich, user.context]
+  forbidden_tools: [response.isolate_host, notify.send]
+  approvals: [response.disable_account]
+  tags: [identity, response]
