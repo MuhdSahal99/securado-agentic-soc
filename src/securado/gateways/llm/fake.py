@@ -5,7 +5,8 @@ exception to simulate outages (e.g. UpstreamUnavailableError). Every request
 is recorded so tests can assert what the model was shown.
 """
 
-from collections.abc import Iterable
+import re
+from collections.abc import Callable, Iterable
 from dataclasses import dataclass, field
 
 from pydantic import JsonValue
@@ -44,7 +45,23 @@ class Fail:
     error: Exception
 
 
-Step = Say | CallTool | Fail
+@dataclass(frozen=True)
+class Reply:
+    """A step computed from the request, e.g. to cite evidence ids it was shown."""
+
+    fn: Callable[[LLMRequest], Say | CallTool]
+
+
+Step = Say | CallTool | Fail | Reply
+_EVIDENCE_ID_RE = re.compile(r"\bevd_[0-9A-HJKMNP-TV-Z]{26}\b")
+
+
+def shown_evidence_ids(request: LLMRequest) -> list[str]:
+    """Evidence ids in the request's messages, in first-seen order."""
+    seen: dict[str, None] = {}
+    for message in request.messages:
+        seen.update(dict.fromkeys(_EVIDENCE_ID_RE.findall(message.content)))
+    return list(seen)
 
 
 def estimate_tokens(text: str) -> int:
@@ -68,6 +85,8 @@ class FakeLLM:
         step = self._script.pop(0)
         if isinstance(step, Fail):
             raise step.error
+        if isinstance(step, Reply):
+            return self._respond(request, step.fn(request))
         return self._respond(request, step)
 
     def _respond(self, request: LLMRequest, step: Say | CallTool) -> LLMResponse:

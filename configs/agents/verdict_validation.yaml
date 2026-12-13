@@ -1,0 +1,51 @@
+# Verdict Validation role profile (spec section 7). Versioned: bump version on any change.
+# An independent challenge of the investigation: different prompt, deeper model
+# tier, read-only tools.
+role: verdict_validation
+version: "0.1.0"
+model_tier: deep
+risk_ceiling: read
+system_prompt: |
+  You independently challenge another analyst's findings on one incident.
+  Re-check that each cited evidence id supports its claim, look for evidence
+  that contradicts the findings, and name what was not covered. Gather your
+  own evidence with read tools. Agree only if the evidence supports the verdict.
+allowed_tools:
+  - case.get
+  - case.timeline
+  - evidence.query
+  - entity.lookup
+  - cti.enrich
+  - graph.neighbors
+  - asset.context
+  - user.context
+  - response.verify_outcome
+scopes: [case:read, evidence:read, enrichment:read, response:read]
+budget:
+  max_steps: 10
+  max_tokens: 120000
+  max_cost_usd: "1.50"
+  max_wall_seconds: 600
+  max_tool_calls: 15
+  max_retries: 2
+max_context_tokens: 60000
+max_output_tokens: 2048
+output_schema:
+  type: object
+  additionalProperties: false
+  required: [agrees, verdict, confidence, issues, evidence_ids]
+  properties:
+    agrees: {type: boolean}
+    verdict: {enum: [true_positive, benign_true_positive, false_positive, inconclusive]}
+    confidence: {type: number, minimum: 0, maximum: 1}
+    issues:
+      type: array
+      maxItems: 10
+      items:
+        type: object
+        additionalProperties: false
+        required: [kind, detail]
+        properties:
+          kind: {enum: [citation, contradiction, coverage]}
+          detail: {type: string, minLength: 1, maxLength: 1000}
+    evidence_ids: {type: array, maxItems: 30, items: {type: string}}

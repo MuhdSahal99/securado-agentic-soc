@@ -104,7 +104,7 @@ def make_rig(
     return Rig(AgentHarness(deps), llm, tools, audit, spans, ledger)
 
 
-def submit(executor, ids, clock, *, key="inc-1", role=Role.INVESTIGATION, **budget):
+def submit(executor, ids, clock, *, key="inc-1", role=Role.INVESTIGATION, parent=None, **budget):
     task = Task.new(
         CTX,
         ids,
@@ -112,6 +112,7 @@ def submit(executor, ids, clock, *, key="inc-1", role=Role.INVESTIGATION, **budg
         objective="Investigate impossible travel for alice",
         role=role,
         budget=Budget(**budget),
+        parent_run_id=parent,
         idempotency_key=key,
     )
     return executor.submit(CTX, task)

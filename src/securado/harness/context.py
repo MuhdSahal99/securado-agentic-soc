@@ -13,8 +13,11 @@ from collections.abc import Sequence
 from pathlib import Path
 
 import yaml
-from pydantic import Field
+from jsonschema import Draft202012Validator
+from jsonschema.exceptions import SchemaError
+from pydantic import Field, JsonValue
 
+from securado.common.canonical import canonical_json
 from securado.common.errors import ConfigurationError
 from securado.common.tenancy import TenantContext
 from securado.contracts.base import Contract
@@ -58,6 +61,8 @@ class RoleProfile(Contract):
     max_context_tokens: int = Field(default=60_000, ge=1_000)
     max_output_tokens: int = Field(default=4_096, ge=1, le=64_000)
     keep_recent_steps: int = Field(default=4, ge=1)
+    output_schema: dict[str, JsonValue] | None = None
+    """JSON Schema of the final answer for delegated tasks (verification.py)."""
 
     def allows_tool(self, name: str) -> bool:
         return name in self.allowed_tools
@@ -68,6 +73,13 @@ def load_role_profile(path: Path) -> RoleProfile:
         profile = RoleProfile.model_validate(yaml.safe_load(path.read_text(encoding="utf-8")))
     except (OSError, yaml.YAMLError, ValueError) as exc:
         raise ConfigurationError(f"invalid role profile {path.name}: {exc}") from exc
+    if profile.output_schema is not None:
+        try:
+            Draft202012Validator.check_schema(profile.output_schema)
+        except SchemaError as exc:
+            raise ConfigurationError(
+                f"invalid output_schema in {path.name}: {exc.message}"
+            ) from exc
     bad = [t for t in profile.allowed_tools if not re.match(TOOL_NAME_PATTERN, t)]
     if bad:
         raise ConfigurationError(f"invalid tool names in {path.name}: {bad}")
@@ -86,12 +98,19 @@ def estimate_tokens(text: str) -> int:
 
 
 def build_system(profile: RoleProfile, task: Task, tenant_note: str) -> str:
-    sections = (
+    sections: tuple[tuple[str, str], ...] = (
         ("Global safety rules", GLOBAL_SAFETY_RULES),
         (f"Role: {profile.role} (profile v{profile.version})", profile.system_prompt),
         ("Tenant policy", tenant_note or "No tenant-specific notes."),
         ("Task objective", task.objective),
     )
+    if profile.output_schema is not None and task.parent_run_id is not None:
+        required = (
+            "When done, reply without tool calls with only a JSON object matching this "
+            "JSON Schema. Cite only evidence ids collected in this run.\n"
+            + canonical_json(profile.output_schema)
+        )
+        sections = (*sections, ("Required output", required))
     return "\n\n".join(f"# {title}\n{body}" for title, body in sections)
 
 
@@ -127,6 +146,16 @@ def _tool_message_text(record: ToolRecord) -> str:
 
 
 def _step_messages(step: StepRecord) -> list[Message]:
+    if step.output_errors:
+        reasons = "; ".join(step.output_errors)
+        return [
+            Message(role=MessageRole.ASSISTANT, content=step.text or "(no output)"),
+            Message(
+                role=MessageRole.USER,
+                content=f"Your final answer was not accepted: {reasons}. Reply with only a "
+                "JSON object matching the required output, citing evidence ids from this run.",
+            ),
+        ]
     if not step.tool_uses:
         return [
             Message(role=MessageRole.ASSISTANT, content=step.text or "(no output)"),

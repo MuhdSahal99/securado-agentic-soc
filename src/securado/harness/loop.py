@@ -16,6 +16,8 @@ from collections.abc import Mapping
 from dataclasses import dataclass, field
 from enum import StrEnum
 
+from pydantic import JsonValue
+
 from securado.audit.writer import AuditSink
 from securado.common.canonical import canonical_json, sha256_hex
 from securado.common.clock import Clock
@@ -56,6 +58,7 @@ from securado.harness.state import (
     ToolStatus,
 )
 from securado.harness.tracing import RunTracer, SpanName, set_attributes, set_llm_usage
+from securado.harness.verification import requires_structured_output, verify_output
 
 TOOL_NOT_AVAILABLE = "harness.tool_not_available"
 RISK_CEILING = "harness.role_risk_ceiling"
@@ -63,6 +66,16 @@ MAX_APPROVAL_TEXT = 2000
 MCP_DRIVER_KEY = "driver"
 MCP_DRIVER = "mcp"
 _RISK_ORDER = {r: i for i, r in enumerate(RiskClass)}
+
+
+def _verify(
+    final: str, profile: RoleProfile, task: Task, state: HarnessState
+) -> tuple[JsonValue, tuple[str, ...]]:
+    """Check a delegated task's final answer against its role's output schema."""
+    if profile.output_schema is None or not requires_structured_output(profile, task):
+        return None, ()
+    output, errors = verify_output(final, profile.output_schema, state.evidence_ids)
+    return output, tuple(errors)
 
 
 class StepSignal(StrEnum):
@@ -229,6 +242,11 @@ class AgentHarness:
                     rationale=response.content,
                 )
                 records.append(record)
+            final = response.content.strip()
+            is_final = bool(
+                not response.tool_uses and response.stop_reason is LLMStop.END_TURN and final
+            )
+            output, errors = _verify(final, profile, task, state) if is_final else (None, ())
             step = StepRecord(
                 index=index,
                 text=response.content,
@@ -236,11 +254,11 @@ class AgentHarness:
                 tool_results=tuple(records),
                 input_tokens=usage.input_tokens,
                 output_tokens=usage.output_tokens,
+                output_errors=errors,
             )
             state = state.with_step(step, totals)
-            final = response.content.strip()
-            if not response.tool_uses and response.stop_reason is LLMStop.END_TURN and final:
-                state = state.model_copy(update={"final_answer": final})
+            if is_final and not errors:
+                state = state.model_copy(update={"final_answer": final, "final_output": output})
             if any(r.status is ToolStatus.APPROVAL_REQUIRED for r in records):
                 state = state.model_copy(update={"parked_at": self._d.clock.now()})
             self._checkpoint(ctx, lease, state, step)

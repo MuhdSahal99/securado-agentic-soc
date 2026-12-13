@@ -22,12 +22,15 @@ class StopReason(StrEnum):
     BUDGET = "budget"
     LOOP_DETECTED = "loop_detected"
     STALLED = "stalled"
+    INVALID_OUTPUT = "invalid_output"
     ERROR = "error"
 
 
 class StallConfig(Contract):
     max_identical_calls: int = Field(default=3, ge=2)
     """The same tool with the same args this many times in a run is a loop."""
+    max_rejected_answers: int = Field(default=2, ge=1)
+    """Final answers rejected by verification before the run fails."""
     no_new_evidence_steps: int = Field(default=5, ge=1)
     """This many tool-using steps in a row with no new evidence is a stall."""
 
@@ -57,6 +60,30 @@ def _stalled(state: HarnessState, window: int) -> bool:
     return not (recent - before)
 
 
+def _misbehaviour(state: HarnessState, config: StallConfig) -> Termination | None:
+    """Rejected answers, loops and stalls: stop and escalate to a human."""
+    rejected = sum(1 for step in state.steps if step.output_errors)
+    if rejected >= config.max_rejected_answers:
+        detail = f"final answer rejected {rejected} times: {state.steps[-1].output_errors[0]}"
+        return Termination(
+            reason=StopReason.INVALID_OUTPUT,
+            run_state=RunState.FAILED,
+            detail=detail,
+            escalate=True,
+        )
+    loop = _repeated_call(state, config.max_identical_calls)
+    if loop is not None:
+        return Termination(
+            reason=StopReason.LOOP_DETECTED, run_state=RunState.FAILED, detail=loop, escalate=True
+        )
+    if _stalled(state, config.no_new_evidence_steps):
+        detail = f"no new evidence in {config.no_new_evidence_steps} tool steps"
+        return Termination(
+            reason=StopReason.STALLED, run_state=RunState.FAILED, detail=detail, escalate=True
+        )
+    return None
+
+
 def check(
     state: HarnessState,
     budget: Budget,
@@ -83,14 +110,4 @@ def check(
             budget_kind=kind,
             escalate=True,
         )
-    loop = _repeated_call(state, config.max_identical_calls)
-    if loop is not None:
-        return Termination(
-            reason=StopReason.LOOP_DETECTED, run_state=RunState.FAILED, detail=loop, escalate=True
-        )
-    if _stalled(state, config.no_new_evidence_steps):
-        detail = f"no new evidence in {config.no_new_evidence_steps} tool steps"
-        return Termination(
-            reason=StopReason.STALLED, run_state=RunState.FAILED, detail=detail, escalate=True
-        )
-    return None
+    return _misbehaviour(state, config)
