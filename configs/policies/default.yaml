@@ -1,0 +1,64 @@
+# Default permission and approval policy (spec section 9).
+# Evaluated by securado.harness.policy. Default deny; most restrictive match wins.
+# Floors enforced in code, whatever this file says:
+#   - high_write and destructive are never auto-allowed
+#   - destructive on critical or unknown assets needs two approvers
+version: "2026-12-12.1"
+rules:
+  - id: read.auto-allow
+    description: Read tools are allowed for every role.
+    effect: allow
+    match:
+      risk_classes: [read]
+
+  - id: case-note.auto-allow
+    description: Any role may add a case note.
+    effect: allow
+    match:
+      tools: [case.add_note]
+      risk_classes: [low_write]
+
+  - id: finding.propose
+    description: Investigation and validation may propose findings when confident enough.
+    effect: allow
+    match:
+      tools: [case.propose_finding]
+      roles: [investigation, verdict_validation]
+      risk_classes: [low_write]
+      min_confidence: 0.5
+
+  - id: triage.no-response
+    description: Triage never touches response actions.
+    effect: deny
+    match:
+      roles: [triage]
+      tools: ["response.*"]
+
+  - id: communication.no-execution
+    description: Communication drafts only; it has no execution rights.
+    effect: deny
+    match:
+      roles: [communication]
+      risk_classes: [high_write, destructive]
+
+  - id: high-write.approval
+    description: High-impact writes need a SOC L2 approver.
+    effect: require_approval
+    approval: {group: soc-l2, required: 1}
+    match:
+      risk_classes: [high_write]
+
+  - id: destructive.approval
+    description: Destructive actions need a SOC L3 approver.
+    effect: require_approval
+    approval: {group: soc-l3, required: 1}
+    match:
+      risk_classes: [destructive]
+
+  - id: destructive.critical-two-person
+    description: Destructive actions on critical or unknown assets need two approvers.
+    effect: require_approval
+    approval: {group: soc-l3, required: 2}
+    match:
+      risk_classes: [destructive]
+      asset_criticality: [critical, unknown]
