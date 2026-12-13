@@ -97,6 +97,11 @@ def _require(ctx: TenantContext, scope: str) -> None:
         raise PolicyDeniedError(f"missing scope {scope}", details={"scope": scope})
 
 
+def alert_text(body: IncidentIntake) -> str:
+    """Every attacker-reachable string of an alert, for the guardrail scan."""
+    return "\n".join([body.raw_assertion, *(e.value for e in body.entities)])
+
+
 def dedupe_idempotency_key(dedupe_key: str) -> str:
     """Executor idempotency keys are per tenant, so the dedupe key is enough."""
     return f"incident:{dedupe_key}"
@@ -136,7 +141,7 @@ class IntakeService:
         run = self._d.executor.submit(ctx, task)
         created = run.task_id == task.id
         record = self._d.executor.get(ctx, run.id)
-        flags = guardrails.kinds(guardrails.scan(body.raw_assertion))
+        flags = guardrails.kinds(guardrails.scan(alert_text(body)))
         if created and flags:
             self._d.audit.append(
                 ctx,

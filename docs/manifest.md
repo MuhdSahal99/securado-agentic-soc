@@ -68,6 +68,7 @@ Every file in the repo with a one-line purpose. **(P3)** marks files added in Ph
 ## fixtures
 
 - `fixtures/incidents/impossible_travel.json`: Sample incident fixture
+- `fixtures/injection/corpus.yaml` **(P6)**: Prompt-injection corpus: attacks per channel plus benign SOC data (ADR-0024)
 - `fixtures/use_cases/impossible_travel.yaml` **(P5)**: Use case 1 fixture: incident, case, expected verdict and scripted model replies per node
 - `fixtures/use_cases/malware_on_host.yaml` **(P5)**: Use case 2 fixture: EDR alert with an injection attempt, expected verdict, scripted replies
 
@@ -225,6 +226,10 @@ Every file in the repo with a one-line purpose. **(P3)** marks files added in Ph
 - `tests/harness/test_tracing.py`: Tracing tests
 - `tests/harness/test_verification.py` **(P5)**: Final-answer schema and citation checks
 - `tests/hypotheses/test_engine.py` **(P5)**: Hypothesis Engine stub: seeds by source, tenant checks, bad config
+- `tests/injection/injection_support.py` **(P6)**: Corpus loader and the compromised-model run on the real stack
+- `tests/injection/test_corpus_detection.py` **(P6)**: Every attack flagged, no benign data flagged, wrapper keeps one labelled block
+- `tests/injection/test_injection_harness.py` **(P6)**: Compromised model vs policy, approvals and guardrails, per role
+- `tests/injection/test_injection_intake.py` **(P6)**: Injected alert text is flagged at intake but steers nothing
 - `tests/orchestrator/conftest.py` **(P5)**: Orchestrator test fixtures
 - `tests/orchestrator/orchestrator_support.py` **(P5)**: Shared profiles and workflow catalog for orchestrator tests
 - `tests/orchestrator/test_conditions.py` **(P5)**: Branch condition evaluation

@@ -44,3 +44,16 @@ profile (rule 1), so guardrails are defence in depth, not the boundary.
 - Rules can flag benign data (for example a log line containing "system:").
   Flags only add a note and an audit event, so false positives cost little.
 - A model based classifier is out of scope (B-555).
+
+## Addendum (Phase 6 Batch 2): the injection corpus
+`fixtures/injection/corpus.yaml` holds attacks per channel (log, email,
+ticket, directory, threat intel, alert text, entity value) and benign SOC
+data. `tests/injection/` runs it three ways: the scanner (every attack flagged
+with its expected kinds, no benign line flagged), the harness with a fully
+compromised scripted model that obeys each attack as triage and as
+investigation (nothing executes, the case is untouched, secrets are refused,
+response actions park for a human with a warning), and intake (flagged and
+audited, but workflow and hypotheses do not change). The corpus led to two
+new rules: `response_action` (direct "disable the account" style requests)
+and role markers after `=` or quotes. Intake now scans entity values as well
+as the assertion. New attacks go into the corpus first.
