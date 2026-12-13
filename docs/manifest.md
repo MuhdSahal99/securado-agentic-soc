@@ -1,36 +1,32 @@
 # File manifest
 
-Every file in the repo with a one-line purpose. **(P3)** marks files added in Phase 3.
-
+Every file in the repo with a one-line purpose. **(P3)** marks files added in Phase 3, **(P4)** in Phase 4.
 
 ## root
 
 - `.env.example`: Documented environment variables, no secrets
+- `.gitignore`: Ignored files
+- `CLAUDE.md`: Repo rules and non-negotiables
+- `Makefile`: install, fmt, lint, test, test-int targets
+- `README.md`: Project overview and quick start
+- `docker-compose.yml`: Local Postgres and Redis
+- `pyproject.toml`: Dependencies and tool config (ruff, mypy, pytest)
+- `uv.lock`: Locked dependency versions
 
 ## .github
 
 - `.github/workflows/ci.yml`: CI: lint, unit tests, Postgres integration tests
 
-## root
-
-- `.gitignore`: Ignored files
-- `CLAUDE.md`: Repo rules and non-negotiables
-- `Makefile`: install, fmt, lint, test, test-int targets
-- `README.md`: Project overview and quick start
-
 ## configs
 
 - `configs/agents/investigation.yaml`: Investigation role profile (spec section 6). Versioned: bump version on any change
 - `configs/llm/models.yaml` **(P3)**: LLM Gateway routing, limits and prices (ADR-0010)
+- `configs/mcp/servers.yaml` **(P4)**: Allow-list of external MCP servers and pinned tool bindings (empty by default)
 - `configs/mock/fixtures.yaml` **(P3)**: Fixture answers for mock read tools, per tenant. Test and local use only
 - `configs/policies/default.yaml`: Default permission and approval policy (spec section 9)
 - `configs/tools/enrichment.yaml` **(P3)**: Context and enrichment read tools (CTI, graph and ML start as tools, spec section 7)
 - `configs/tools/evidence.yaml` **(P3)**: Evidence and case read tools. Reviewed manifests only (ADR-0008)
 - `configs/tools/writes.yaml` **(P3)**: Write tools. All idempotent; the policy engine gates each call (configs/policies)
-
-## root
-
-- `docker-compose.yml`: Local Postgres and Redis
 
 ## docs
 
@@ -47,19 +43,26 @@ Every file in the repo with a one-line purpose. **(P3)** marks files added in Ph
 - `docs/decisions/ADR-0009-tool-gateway-checks.md` **(P3)**: ADR-0009: Tool Gateway check order, idempotency and failure shape
 - `docs/decisions/ADR-0010-llm-gateway.md` **(P3)**: ADR-0010: LLM Gateway routing, retries, redaction and logging
 - `docs/decisions/ADR-0011-agentic-gateway.md` **(P3)**: ADR-0011: Agentic Gateway API for run lifecycle
+- `docs/decisions/ADR-0012-approval-and-action-stores.md` **(P4)**: ADR: approval and action stores
+- `docs/decisions/ADR-0013-approval-service.md` **(P4)**: ADR: approval service (open, decide, expire, resume)
+- `docs/decisions/ADR-0014-approval-enforcement.md` **(P4)**: ADR: approvals enforced in harness and Tool Gateway
+- `docs/decisions/ADR-0015-approvals-api.md` **(P4)**: ADR: approvals HTTP API
+- `docs/decisions/ADR-0016-mcp-server.md` **(P4)**: ADR: MCP server over the Tool Gateway
+- `docs/decisions/ADR-0017-mcp-client-allow-list.md` **(P4)**: ADR: MCP client for allow-listed external servers
 - `docs/manifest.md` **(P3)**: This file: every file with its purpose
 
 ## fixtures
 
 - `fixtures/incidents/impossible_travel.json`: Sample incident fixture
 
-## root
-
-- `pyproject.toml`: Dependencies and tool config (ruff, mypy, pytest)
-
 ## src
 
 - `src/securado/__init__.py`: Securado agentic SOC layer
+- `src/securado/approvals/__init__.py` **(P4)**: Approvals package exports
+- `src/securado/approvals/gate.py` **(P4)**: ApprovalGate: Tool Gateway check that a high-risk call has a matching approval
+- `src/securado/approvals/interface.py` **(P4)**: ApprovalStore and ActionStore protocols and shared rules
+- `src/securado/approvals/memory.py` **(P4)**: In-memory approval and action stores
+- `src/securado/approvals/postgres.py` **(P4)**: Postgres approval and action stores (row locks, unique keys)
 - `src/securado/audit/__init__.py`: Append-only, per-tenant, hash-chained audit log
 - `src/securado/audit/hashing.py`: Hashing for the audit chain
 - `src/securado/audit/postgres.py`: PostgreSQL audit sink. Append-only is enforced by triggers in the database
@@ -93,6 +96,7 @@ Every file in the repo with a one-line purpose. **(P3)** marks files added in Ph
 - `src/securado/gateways/__init__.py`: Gateways: the only paths to models, tools, runs and MCP
 - `src/securado/gateways/agentic/__init__.py` **(P3)**: Agentic Gateway: the only way to create, inspect, cancel and watch runs
 - `src/securado/gateways/agentic/api.py` **(P3)**: FastAPI surface of the Agentic Gateway (ADR-0011)
+- `src/securado/gateways/agentic/approvals_api.py` **(P4)**: HTTP routes to list, read and decide approvals
 - `src/securado/gateways/agentic/auth.py` **(P3)**: Caller authentication for the Agentic Gateway
 - `src/securado/gateways/agentic/service.py` **(P3)**: Agentic Gateway service: run lifecycle on top of the durable executor
 - `src/securado/gateways/llm/__init__.py`: LLM Gateway. Harness code calls the gateway, never an LLMClient directly
@@ -100,6 +104,10 @@ Every file in the repo with a one-line purpose. **(P3)** marks files added in Ph
 - `src/securado/gateways/llm/config.py` **(P3)**: LLM Gateway configuration from configs/llm/models.yaml (ADR-0010)
 - `src/securado/gateways/llm/fake.py`: FakeLLM: a deterministic, scripted LLMClient for tests and dev
 - `src/securado/gateways/llm/gateway.py`: LLM Gateway: the only path from harness code to a model (ADR-0010)
+- `src/securado/gateways/mcp/__init__.py` **(P4)**: MCP Gateway package
+- `src/securado/gateways/mcp/client.py` **(P4)**: MCP client: allow-listed servers, pinned schemas, untrusted tool adapter
+- `src/securado/gateways/mcp/dispatch.py` **(P4)**: Governed dispatcher: profile allow-list, policy, approvals, Tool Gateway
+- `src/securado/gateways/mcp/server.py` **(P4)**: MCP server: authenticated sessions as leased runs
 - `src/securado/gateways/tool/__init__.py`: Tool Gateway. Every tool call goes through it; Phase 3 builds the registry
 - `src/securado/gateways/tool/adapter.py` **(P3)**: ToolAdapter: the backend behind one tool. Only the Tool Gateway calls it
 - `src/securado/gateways/tool/gateway.py` **(P3)**: RegistryToolGateway: the only way a tool runs (spec section 8, ADR-0009)
@@ -108,6 +116,7 @@ Every file in the repo with a one-line purpose. **(P3)** marks files added in Ph
 - `src/securado/gateways/tool/ratelimit.py` **(P3)**: Per-tenant, per-tool token bucket driven by the injected Clock
 - `src/securado/gateways/tool/registry.py` **(P3)**: Tool registry: the approved tool manifests from configs/tools/*.yaml (ADR-0008)
 - `src/securado/harness/__init__.py`: Agent harness: loop, context, budgets, termination, policy, tracing
+- `src/securado/harness/approvals.py` **(P4)**: ApprovalService: open, decide, expire, resume parked runs
 - `src/securado/harness/budgets.py`: Budgets: per-run limits from the Task's Budget, and per-tenant daily limits
 - `src/securado/harness/context.py`: Context assembly: what the model sees on each step
 - `src/securado/harness/loop.py`: The agent loop (spec section 6): one explicit, testable loop per run
@@ -129,6 +138,11 @@ Every file in the repo with a one-line purpose. **(P3)** marks files added in Ph
 ## tests
 
 - `tests/acceptance/test_phase3_gateways.py` **(P3)**: Phase 3 acceptance (spec section 12): schema, authz, idempotency and fencing end to end
+- `tests/acceptance/test_phase4_approvals.py` **(P4)**: Phase 4 acceptance: destructive tools never run without approval
+- `tests/approvals/conftest.py` **(P4)**: Approval store fixtures
+- `tests/approvals/store_contract.py` **(P4)**: Behaviour every approval/action store must have
+- `tests/approvals/test_memory_stores.py` **(P4)**: Store contract on in-memory stores
+- `tests/approvals/test_postgres_stores.py` **(P4)**: Store contract on Postgres, plus concurrent approvers (integration)
 - `tests/audit/conftest.py`: Audit test fixtures
 - `tests/audit/test_audit_chain.py`: Hash-chain sealing and verification tests
 - `tests/audit/test_postgres_sink.py`: Integration tests: need a Postgres at SECURADO_DATABASE_URL (see `make dev`)
@@ -149,8 +163,12 @@ Every file in the repo with a one-line purpose. **(P3)** marks files added in Ph
 - `tests/executor/test_memory_executor.py`: The shared executor contract, run against InMemoryExecutor
 - `tests/executor/test_postgres_executor.py`: The shared executor contract against Postgres, plus concurrency checks
 - `tests/gateways/test_agentic_gateway.py` **(P3)**: Agentic Gateway API tests (auth, scopes, quotas, idempotency, SSE)
+- `tests/gateways/test_approval_gate.py` **(P4)**: ApprovalGate tests through the Tool Gateway
+- `tests/gateways/test_approvals_api.py` **(P4)**: Approvals API tests
 - `tests/gateways/test_fake_llm.py`: FakeLLM tests
 - `tests/gateways/test_llm_gateway.py` **(P3)**: LLM Gateway tests (routing, retries, fallback, redaction, logs)
+- `tests/gateways/test_mcp_client.py` **(P4)**: MCP client tests against a real external MCP server
+- `tests/gateways/test_mcp_server.py` **(P4)**: MCP server tests over a real MCP client session
 - `tests/gateways/test_mock_tools.py` **(P3)**: Every manifest tool, through the real RegistryToolGateway, backed by mocks
 - `tests/gateways/test_tool_gateway.py` **(P3)**: Tool Gateway tests (schema, authz, idempotency, fencing, limits)
 - `tests/gateways/test_tool_registry.py` **(P3)**: Tool registry and manifest validation tests
@@ -162,6 +180,8 @@ Every file in the repo with a one-line purpose. **(P3)** marks files added in Ph
 - `tests/harness/policy_strategies.py`: Hypothesis strategies for policy property tests
 - `tests/harness/test_acceptance_memory.py`: Phase 2 acceptance suite on the in-memory executor
 - `tests/harness/test_acceptance_postgres.py`: Phase 2 acceptance suite on the Postgres executor (integration)
+- `tests/harness/test_approval_flow.py` **(P4)**: Approval flow through the real harness and gateways
+- `tests/harness/test_approval_service.py` **(P4)**: ApprovalService tests
 - `tests/harness/test_budgets.py`: Budget and ledger tests
 - `tests/harness/test_context.py`: Context assembly tests
 - `tests/harness/test_loop.py`: Agent loop tests
@@ -171,7 +191,3 @@ Every file in the repo with a one-line purpose. **(P3)** marks files added in Ph
 - `tests/harness/test_tracing.py`: Tracing tests
 - `tests/riskpulse/test_mock_riskpulse.py`: Mock RiskPulse tests
 - `tests/test_smoke.py`: Import smoke test
-
-## root
-
-- `uv.lock`: Locked dependency versions
