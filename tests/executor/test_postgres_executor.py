@@ -64,3 +64,34 @@ def test_state_survives_a_new_executor_instance(executor, ctx, make_task, clock)
     assert new.run_id == run.id
     assert restarted.latest_checkpoint(ctx, run.id).payload == {"step": 4}
     assert restarted.finish(new, RunState.SUCCEEDED, "done").state is RunState.SUCCEEDED
+
+
+def test_parent_is_never_stranded_when_its_child_ends_while_it_parks(executor, ctx, make_task):
+    """Race a parent parking against its only child finishing, many times."""
+    for i in range(15):
+        parent = executor.submit(ctx, make_task(ctx, key=f"p{i}"))
+        parent_lease = executor.acquire_run(ctx, parent.id, "orchestrator", 30)
+        child_task = make_task(ctx, key=f"c{i}").model_copy(update={"parent_run_id": parent.id})
+        child = executor.submit(ctx, child_task)
+        child_lease = executor.acquire_run(ctx, child.id, "w1", 30)
+        barrier, errors = threading.Barrier(2), []
+
+        def park(lease=parent_lease, kid=child.id, barrier=barrier, errors=errors):
+            barrier.wait()
+            try:
+                executor.wait_for_children(lease, [kid], "waiting")
+            except Exception as exc:
+                errors.append(exc)
+
+        def end(lease=child_lease, barrier=barrier):
+            barrier.wait()
+            executor.finish(lease, RunState.SUCCEEDED, "done")
+
+        threads = [threading.Thread(target=park), threading.Thread(target=end)]
+        for t in threads:
+            t.start()
+        for t in threads:
+            t.join()
+        assert errors == []
+        state = executor.get(ctx, parent.id).run.state
+        assert state in {RunState.QUEUED, RunState.RUNNING}, state

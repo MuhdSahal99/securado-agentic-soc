@@ -8,6 +8,7 @@ cannot write. Checkpoints are opaque JSON payloads, so a LangGraph or Temporal
 adapter can sit behind the same interface later (ADR-0005).
 """
 
+from collections.abc import Sequence
 from decimal import Decimal
 from typing import Protocol
 
@@ -89,6 +90,14 @@ class DurableExecutor(Protocol):
 
     def finish(self, lease: Lease, target: RunState, reason: str) -> Run:
         """Move a leased run to SUCCEEDED, FAILED or WAITING_APPROVAL and release it."""
+        ...
+
+    def wait_for_children(self, lease: Lease, child_run_ids: Sequence[str], reason: str) -> Run:
+        """Park the leased parent until one of these children ends (lease released).
+
+        If one has already ended, nothing changes and the run stays RUNNING
+        under the same lease. A child that ends wakes a waiting parent.
+        """
         ...
 
     def resume_waiting(self, ctx: TenantContext, run_id: str) -> Run:

@@ -168,3 +168,66 @@ def test_acquire_run_leases_that_run_only(executor, ctx, make_task):
     other = TenantContext(tenant_id="globex", actor_id="a", actor_kind=ActorKind.HUMAN)
     with pytest.raises(NotFoundError):
         executor.acquire_run(other, target.id, "x", LEASE)
+
+
+# --- parent and child runs (orchestrator delegation, ADR-0020) -------------
+
+
+def child_task(ctx, make_task, parent_id, key):
+    return make_task(ctx, key).model_copy(update={"parent_run_id": parent_id})
+
+
+def parent_with_children(executor, ctx, make_task, n=2):
+    parent = executor.submit(ctx, make_task(ctx, "parent"))
+    lease = executor.acquire("orchestrator", LEASE)
+    assert lease.run_id == parent.id
+    kids = [executor.submit(ctx, child_task(ctx, make_task, parent.id, f"c{i}")) for i in range(n)]
+    return lease, kids
+
+
+def test_parent_waits_until_a_child_ends(executor, ctx, make_task):
+    lease, (a, b) = parent_with_children(executor, ctx, make_task)
+    parked = executor.wait_for_children(lease, [a.id, b.id], "waiting for triage")
+    assert parked.state is RunState.WAITING_CHILDREN
+    with pytest.raises(FencingTokenRejectedError):
+        executor.heartbeat(lease, LEASE)
+    child = executor.acquire("w1", LEASE)
+    assert child.run_id == a.id  # the parked parent is not claimable
+    executor.finish(child, RunState.SUCCEEDED, "done")
+    woken = executor.get(ctx, lease.run_id)
+    assert woken.run.state is RunState.QUEUED
+    assert woken.attempts == 0
+    assert executor.acquire("orchestrator", LEASE).run_id == lease.run_id
+
+
+def test_no_wait_when_a_child_already_ended(executor, ctx, make_task):
+    lease, (a, b) = parent_with_children(executor, ctx, make_task)
+    executor.cancel(ctx, a.id, "not needed")
+    still = executor.wait_for_children(lease, [a.id, b.id], "waiting")
+    assert still.state is RunState.RUNNING
+    assert executor.heartbeat(lease, LEASE).run_id == lease.run_id
+
+
+def test_cancelled_or_failed_child_wakes_parent(executor, ctx, make_task):
+    lease, (a, _b) = parent_with_children(executor, ctx, make_task)
+    executor.wait_for_children(lease, [a.id], "waiting")
+    executor.cancel(ctx, a.id, "analyst stopped it")
+    assert executor.get(ctx, lease.run_id).run.state is RunState.QUEUED
+
+
+def test_only_own_children_can_be_awaited(executor, ctx, make_task):
+    lease, _kids = parent_with_children(executor, ctx, make_task)
+    stranger = executor.submit(ctx, make_task(ctx, "stranger"))
+    with pytest.raises(RunNotLeasableError):
+        executor.wait_for_children(lease, [stranger.id], "waiting")
+    with pytest.raises(NotFoundError):
+        executor.wait_for_children(lease, ["run_" + "0" * 26], "waiting")
+
+
+def test_waiting_parent_can_be_cancelled(executor, ctx, make_task):
+    lease, (a, _b) = parent_with_children(executor, ctx, make_task)
+    executor.wait_for_children(lease, [a.id], "waiting")
+    assert executor.cancel(ctx, lease.run_id, "stop").state is RunState.CANCELLED
+    child = executor.acquire("w1", LEASE)
+    executor.finish(child, RunState.SUCCEEDED, "done")
+    assert executor.get(ctx, lease.run_id).run.state is RunState.CANCELLED

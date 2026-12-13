@@ -1,7 +1,8 @@
 """In-memory DurableExecutor for unit tests and local dev. Same rules as Postgres."""
 
 import threading
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
+from datetime import datetime
 
 from pydantic import JsonValue
 
@@ -50,7 +51,7 @@ class InMemoryExecutor:
             )
             for record in candidates:
                 updated, lease = core.claim(record, worker_id, now, lease_seconds)
-                self._records[record.run.id] = updated
+                self._store(updated, now)
                 if lease is not None:
                     return lease
             return None
@@ -66,7 +67,7 @@ class InMemoryExecutor:
         with self._lock:
             record = self._record(ctx.tenant_id, run_id)
             updated, lease = core.claim(record, worker_id, now, lease_seconds)
-            self._records[run_id] = updated
+            self._store(updated, now)
             return lease
 
     def heartbeat(self, lease: Lease, lease_seconds: int = DEFAULT_LEASE_SECONDS) -> Lease:
@@ -114,6 +115,15 @@ class InMemoryExecutor:
         now = self._clock.now()
         return self._update_leased(lease, lambda r: core.finish(r, lease, target, reason, now)).run
 
+    def wait_for_children(self, lease: Lease, child_run_ids: Sequence[str], reason: str) -> Run:
+        now = self._clock.now()
+        with self._lock:
+            record = self._record(lease.tenant_id, lease.run_id)
+            children = [self._record(lease.tenant_id, c) for c in child_run_ids]
+            updated = core.wait_for_children(record, lease, children, reason, now)
+            self._records[lease.run_id] = updated
+            return updated.run
+
     def resume_waiting(self, ctx: TenantContext, run_id: str) -> Run:
         now = self._clock.now()
         return self._update(ctx.tenant_id, run_id, lambda r: core.resume_waiting(r, now)).run
@@ -145,8 +155,18 @@ class InMemoryExecutor:
     ) -> RunRecord:
         with self._lock:
             updated = change(self._record(tenant_id, run_id))
-            self._records[run_id] = updated
+            self._store(updated, self._clock.now())
             return updated
+
+    def _store(self, updated: RunRecord, now: datetime) -> None:
+        """Write a record; a child that just ended wakes its waiting parent."""
+        self._records[updated.run.id] = updated
+        parent_id = updated.task.parent_run_id
+        parent = self._records.get(parent_id) if parent_id else None
+        if parent is not None and parent.run.tenant_id == updated.run.tenant_id:
+            woken = core.wake_parent(parent, updated, now)
+            if woken is not None:
+                self._records[parent.run.id] = woken
 
     def _update_leased(self, lease: Lease, change: Callable[[RunRecord], RunRecord]) -> RunRecord:
         return self._update(lease.tenant_id, lease.run_id, change)
