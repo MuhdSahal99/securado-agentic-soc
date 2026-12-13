@@ -33,7 +33,7 @@ _STOP = frozenset({_S.FAILED, _S.CANCELLED, _S.SUPERSEDED})
 TRANSITIONS: Mapping[RunState, frozenset[RunState]] = {
     _S.QUEUED: _STOP | {_S.RUNNING},
     _S.RUNNING: _STOP | {_S.QUEUED, _S.WAITING_APPROVAL, _S.SUCCEEDED},
-    _S.WAITING_APPROVAL: _STOP | {_S.RUNNING},
+    _S.WAITING_APPROVAL: _STOP | {_S.RUNNING, _S.QUEUED},
     **{state: frozenset() for state in TERMINAL_STATES},
 }
 
