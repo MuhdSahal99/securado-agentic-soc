@@ -158,6 +158,20 @@ class PostgresExecutor:
                 return lease
         return None
 
+    def acquire_run(
+        self,
+        ctx: TenantContext,
+        run_id: str,
+        worker_id: str,
+        lease_seconds: int = DEFAULT_LEASE_SECONDS,
+    ) -> Lease | None:
+        now = self._clock.now()
+        with psycopg.connect(self._dsn) as conn, conn.transaction():
+            record = self._lock(conn, ctx.tenant_id, run_id)
+            updated, lease = core.claim(record, worker_id, now, lease_seconds)
+            _write(conn, record, updated)
+        return lease
+
     def heartbeat(self, lease: Lease, lease_seconds: int = DEFAULT_LEASE_SECONDS) -> Lease:
         now = self._clock.now()
         record = self._update(
