@@ -24,7 +24,7 @@ Every TODO in code must have an entry here. Grouped by the phase that owns it.
 - **B-112** Role profiles for triage, verdict validation and communication, and a loader for all of `configs/agents/` (Phase 5).
 - **B-115** Persist an `ApprovalRequest` when policy says REQUIRE_APPROVAL, and inject the decision into context on resume (Phase 4). Phase 2 parks the run in WAITING_APPROVAL and audits `approval.required`.
 - **B-116** Asset criticality and model confidence in `PolicyInput` from the loop (today: unknown and none, which is the strictest case).
-- **B-117** Tool-call idempotency across a crash between invoke and checkpoint: the Phase 3 Tool Gateway must dedupe by tool name plus args hash per run, since a resumed model can issue a new tool_use id.
+- **B-117** Tool-call idempotency across a crash between invoke and checkpoint: the Phase 3 Tool Gateway must dedupe by tool name plus args hash per run, since a resumed model can issue a new tool_use id. Done in Phase 3 Batch 2 for writes (ADR-0009).
 - **B-110** Model price table from config per tenant and model tier (Phase 3 LLM Gateway).
 - **B-104** Tracing and structured logging (OpenTelemetry, structlog) wired with tenant and run ids. Done in Phase 2 Batch 1 (ADR-0006); metrics follow in Phase 3.
 - **B-105** Deploy self-hosted Langfuse (v3) in the Oman environment and set `SECURADO_OTEL_*` and `SECURADO_LANGFUSE_*` for each service. (ADR-0006)
@@ -33,7 +33,11 @@ Every TODO in code must have an entry here. Grouped by the phase that owns it.
 ## Phase 3: gateways
 - **B-201** LLM Gateway around `LLMClient`: redaction, retries with backoff, fallback, hash-only logging.
 - **B-202** Bedrock adapter, using the region pin and cross-region guard in `Settings`.
-- **B-203** Tool Gateway and registry from `configs/tools/*.yaml`. Registry and manifests done in Phase 3 Batch 1 (ADR-0008); gateway in Batch 2.
+- **B-203** Tool Gateway and registry from `configs/tools/*.yaml`. Registry and manifests done in Phase 3 Batch 1 (ADR-0008); `RegistryToolGateway` in Batch 2 (ADR-0009).
+- **B-204** Postgres idempotency store for tool writes (today: in-memory, single process). Must reserve keys atomically across workers.
+- **B-205** Shared per-tenant tool rate limiter (Redis), replacing the in-process token bucket.
+- **B-206** Agent scopes: the harness builds the agent `TenantContext` with no scopes, so the gateway would deny every tool. Derive scopes from the role profile intersected with tenant grants (Phase 3 Batch 6).
+- **B-207** Downstream fencing: write adapters must send `fencing_token` and `idempotency_key` to RiskPulse and other targets so a run cancelled after the gateway check is still refused there.
 
 ## Phase 6: hardening
 - **B-501** Real migration tool for Postgres schemas (today: idempotent `ensure_schema`).
