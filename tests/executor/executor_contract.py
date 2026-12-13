@@ -144,3 +144,14 @@ def test_other_tenant_sees_nothing(executor, ctx, make_task):
     ):
         with pytest.raises(NotFoundError):
             call()
+
+
+def test_count_active_is_per_tenant(executor, ctx, make_task):
+    other = TenantContext(tenant_id="globex", actor_id="a", actor_kind=ActorKind.HUMAN)
+    first = executor.submit(ctx, make_task(ctx))
+    executor.submit(ctx, make_task(ctx, key="second"))
+    executor.submit(other, make_task(other))
+    assert executor.count_active(ctx) == 2
+    executor.cancel(ctx, first.id, "done")
+    assert executor.count_active(ctx) == 1
+    assert executor.count_active(other) == 1

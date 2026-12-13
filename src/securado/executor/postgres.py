@@ -64,6 +64,10 @@ ON CONFLICT (tenant_id, idempotency_key) DO NOTHING
 _BY_KEY = "SELECT record FROM runs WHERE tenant_id = %s AND idempotency_key = %s"
 _LOCK_ONE = "SELECT record FROM runs WHERE id = %s AND tenant_id = %s FOR UPDATE"
 _READ_ONE = "SELECT record FROM runs WHERE id = %s AND tenant_id = %s"
+_COUNT_ACTIVE = (
+    "SELECT count(*) FROM runs WHERE tenant_id = %s "
+    "AND state NOT IN ('succeeded', 'failed', 'cancelled', 'superseded')"
+)
 _NEXT_CLAIMABLE = """
 SELECT record FROM runs
 WHERE state = 'queued' OR (state = 'running' AND lease_expires_at <= %s)
@@ -226,6 +230,11 @@ class PostgresExecutor:
         if row is None:
             raise NotFoundError("run not found", details={"run_id": run_id})
         return RunRecord.model_validate(row[0])
+
+    def count_active(self, ctx: TenantContext) -> int:
+        with psycopg.connect(self._dsn) as conn:
+            row = conn.execute(_COUNT_ACTIVE, (ctx.tenant_id,)).fetchone()
+        return 0 if row is None else int(row[0])
 
     @staticmethod
     def _lock(conn: psycopg.Connection, tenant_id: str, run_id: str) -> RunRecord:

@@ -61,6 +61,10 @@ class FencingTokenRejectedError(TerminalError):
     code = "fencing_token_rejected"
 
 
+class UnauthenticatedError(TerminalError):
+    code = "unauthenticated"
+
+
 class ConfigurationError(TerminalError):
     code = "configuration"
 
