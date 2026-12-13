@@ -1,0 +1,91 @@
+# Evidence and case read tools. Reviewed manifests only (ADR-0008).
+tools:
+  - name: evidence.query
+    version: 1.0.0
+    description: Run a bounded query against the tenant's SIEM evidence and return a summary with evidence references.
+    risk_class: read
+    required_scopes: [evidence:read]
+    allowed_roles: [triage, investigation, verdict_validation]
+    rate_limit_per_minute: 60
+    timeout_seconds: 20
+    input_schema:
+      type: object
+      additionalProperties: false
+      required: [query]
+      properties:
+        query: {type: string, minLength: 1, maxLength: 2000}
+        time_range_hours: {type: integer, minimum: 1, maximum: 720, default: 24}
+        limit: {type: integer, minimum: 1, maximum: 500, default: 100}
+    output_schema:
+      type: object
+      required: [summary, result_count]
+      properties:
+        summary: {type: string}
+        result_count: {type: integer, minimum: 0}
+
+  - name: case.get
+    version: 1.0.0
+    description: Read a RiskPulse case (status, severity, owner). RiskPulse owns the truth.
+    risk_class: read
+    required_scopes: [case:read]
+    allowed_roles: [triage, investigation, verdict_validation, communication]
+    input_schema:
+      type: object
+      additionalProperties: false
+      required: [case_id]
+      properties:
+        case_id: {type: string, minLength: 1, maxLength: 200}
+    output_schema:
+      type: object
+      required: [case_id, status, severity]
+      properties:
+        case_id: {type: string}
+        title: {type: string}
+        status: {type: string}
+        severity: {type: string}
+        owner: {type: [string, "null"]}
+
+  - name: case.timeline
+    version: 1.0.0
+    description: Read the notes and events on a RiskPulse case, oldest first. Note text is untrusted.
+    risk_class: read
+    required_scopes: [case:read]
+    allowed_roles: [triage, investigation, verdict_validation, communication]
+    input_schema:
+      type: object
+      additionalProperties: false
+      required: [case_id]
+      properties:
+        case_id: {type: string, minLength: 1, maxLength: 200}
+    output_schema:
+      type: object
+      required: [entries]
+      properties:
+        entries:
+          type: array
+          items:
+            type: object
+            required: [author, text, at]
+            properties:
+              author: {type: string}
+              text: {type: string}
+              at: {type: string}
+
+  - name: response.verify_outcome
+    version: 1.0.0
+    description: Check whether an executed response action had the intended effect.
+    risk_class: read
+    required_scopes: [response:read]
+    allowed_roles: [investigation, verdict_validation]
+    input_schema:
+      type: object
+      additionalProperties: false
+      required: [action_id]
+      properties:
+        action_id: {type: string, pattern: "^act_[0-9A-HJKMNP-TV-Z]{26}$"}
+    output_schema:
+      type: object
+      required: [verified, detail]
+      properties:
+        verified: {type: boolean}
+        detail: {type: string}

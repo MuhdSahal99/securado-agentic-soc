@@ -33,7 +33,7 @@ Every TODO in code must have an entry here. Grouped by the phase that owns it.
 ## Phase 3: gateways
 - **B-201** LLM Gateway around `LLMClient`: redaction, retries with backoff, fallback, hash-only logging.
 - **B-202** Bedrock adapter, using the region pin and cross-region guard in `Settings`.
-- **B-203** Tool Gateway and registry from `configs/tools/*.yaml`.
+- **B-203** Tool Gateway and registry from `configs/tools/*.yaml`. Registry and manifests done in Phase 3 Batch 1 (ADR-0008); gateway in Batch 2.
 
 ## Phase 6: hardening
 - **B-501** Real migration tool for Postgres schemas (today: idempotent `ensure_schema`).
