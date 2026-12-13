@@ -1,0 +1,101 @@
+# Context and enrichment read tools (CTI, graph and ML start as tools, spec section 7).
+tools:
+  - name: entity.lookup
+    version: 1.0.0
+    description: Resolve an entity (user, host, IP, domain, hash) to its known identifiers.
+    risk_class: read
+    required_scopes: [enrichment:read]
+    allowed_roles: [triage, investigation, verdict_validation]
+    input_schema: &entity_input
+      type: object
+      additionalProperties: false
+      required: [kind, value]
+      properties:
+        kind: {enum: [user, host, ip, domain, hash]}
+        value: {type: string, minLength: 1, maxLength: 500}
+    output_schema: &summary_output
+      type: object
+      required: [summary]
+      properties:
+        summary: {type: string}
+        attributes: {type: object}
+
+  - name: cti.enrich
+    version: 1.0.0
+    description: Look up threat intelligence for an indicator (IP, domain or hash).
+    risk_class: read
+    required_scopes: [enrichment:read]
+    allowed_roles: [triage, investigation, verdict_validation]
+    rate_limit_per_minute: 30
+    input_schema:
+      type: object
+      additionalProperties: false
+      required: [kind, value]
+      properties:
+        kind: {enum: [ip, domain, hash]}
+        value: {type: string, minLength: 1, maxLength: 500}
+    output_schema: *summary_output
+
+  - name: graph.neighbors
+    version: 1.0.0
+    description: Return entities connected to an entity in the asset and identity graph, up to a small depth.
+    risk_class: read
+    required_scopes: [enrichment:read]
+    allowed_roles: [investigation, verdict_validation]
+    input_schema:
+      type: object
+      additionalProperties: false
+      required: [kind, value]
+      properties:
+        kind: {enum: [user, host, ip, domain, hash]}
+        value: {type: string, minLength: 1, maxLength: 500}
+        depth: {type: integer, minimum: 1, maximum: 2, default: 1}
+    output_schema: *summary_output
+
+  - name: ml.score
+    version: 1.0.0
+    description: Score an entity or event with the anomaly model. A score is evidence, not a verdict.
+    risk_class: read
+    required_scopes: [enrichment:read]
+    allowed_roles: [triage, investigation, verdict_validation]
+    input_schema: *entity_input
+    output_schema:
+      type: object
+      required: [score, summary]
+      properties:
+        score: {type: number, minimum: 0, maximum: 1}
+        summary: {type: string}
+
+  - name: asset.context
+    version: 1.0.0
+    description: Return owner, criticality and exposure for a host or service.
+    risk_class: read
+    required_scopes: [enrichment:read]
+    allowed_roles: [triage, investigation, verdict_validation]
+    input_schema:
+      type: object
+      additionalProperties: false
+      required: [host]
+      properties:
+        host: {type: string, minLength: 1, maxLength: 255}
+    output_schema:
+      type: object
+      required: [criticality, summary]
+      properties:
+        criticality: {enum: [low, medium, high, critical, unknown]}
+        owner: {type: [string, "null"]}
+        summary: {type: string}
+
+  - name: user.context
+    version: 1.0.0
+    description: Return role, department, usual locations and recent sign-in pattern for a user.
+    risk_class: read
+    required_scopes: [enrichment:read]
+    allowed_roles: [triage, investigation, verdict_validation]
+    input_schema:
+      type: object
+      additionalProperties: false
+      required: [user]
+      properties:
+        user: {type: string, minLength: 1, maxLength: 255}
+    output_schema: *summary_output

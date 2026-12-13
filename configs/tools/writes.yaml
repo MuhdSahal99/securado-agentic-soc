@@ -1,0 +1,141 @@
+# Write tools. All idempotent; the policy engine gates each call (configs/policies).
+tools:
+  - name: case.add_note
+    version: 1.0.0
+    description: Add a note to a RiskPulse case.
+    risk_class: low_write
+    idempotent: true
+    required_scopes: [case:write]
+    allowed_roles: [triage, investigation, verdict_validation, communication]
+    input_schema:
+      type: object
+      additionalProperties: false
+      required: [case_id, text]
+      properties:
+        case_id: {type: string, minLength: 1, maxLength: 200}
+        text: {type: string, minLength: 1, maxLength: 8000}
+    output_schema: &note_output
+      type: object
+      required: [note_id]
+      properties:
+        note_id: {type: string}
+
+  - name: case.propose_finding
+    version: 1.0.0
+    description: Record a PROPOSED finding on a case, citing evidence ids. Never an accepted finding.
+    risk_class: low_write
+    idempotent: true
+    required_scopes: [case:write]
+    allowed_roles: [investigation, verdict_validation]
+    input_schema:
+      type: object
+      additionalProperties: false
+      required: [case_id, statement, evidence_ids, confidence]
+      properties:
+        case_id: {type: string, minLength: 1, maxLength: 200}
+        statement: {type: string, minLength: 1, maxLength: 4000}
+        evidence_ids:
+          type: array
+          minItems: 1
+          maxItems: 50
+          items: {type: string, pattern: "^evd_[0-9A-HJKMNP-TV-Z]{26}$"}
+        confidence: {type: number, minimum: 0, maximum: 1}
+    output_schema: *note_output
+
+  - name: ticket.create
+    version: 1.0.0
+    description: Open a ticket for follow-up work in the tenant's ticketing system.
+    risk_class: low_write
+    idempotent: true
+    required_scopes: [ticket:write]
+    allowed_roles: [communication]
+    input_schema:
+      type: object
+      additionalProperties: false
+      required: [title, body]
+      properties:
+        title: {type: string, minLength: 1, maxLength: 200}
+        body: {type: string, minLength: 1, maxLength: 8000}
+    output_schema:
+      type: object
+      required: [ticket_id]
+      properties:
+        ticket_id: {type: string}
+
+  - name: notify.send
+    version: 1.0.0
+    description: Send a notification to a configured channel (no free-form recipients).
+    risk_class: low_write
+    idempotent: true
+    required_scopes: [notify:send]
+    allowed_roles: [communication]
+    rate_limit_per_minute: 10
+    input_schema:
+      type: object
+      additionalProperties: false
+      required: [channel, message]
+      properties:
+        channel: {enum: [soc-oncall, soc-managers, customer-contact]}
+        message: {type: string, minLength: 1, maxLength: 4000}
+    output_schema:
+      type: object
+      required: [delivered]
+      properties:
+        delivered: {type: boolean}
+
+  - name: response.disable_account
+    version: 1.0.0
+    description: Disable a user account in the tenant's identity provider. Needs approval by policy.
+    risk_class: high_write
+    idempotent: true
+    required_scopes: [response:execute]
+    allowed_roles: [investigation]
+    timeout_seconds: 30
+    input_schema:
+      type: object
+      additionalProperties: false
+      required: [user, reason]
+      properties:
+        user: {type: string, minLength: 1, maxLength: 255}
+        reason: {type: string, minLength: 1, maxLength: 1000}
+    output_schema: &action_output
+      type: object
+      required: [accepted, detail]
+      properties:
+        accepted: {type: boolean}
+        detail: {type: string}
+
+  - name: response.block_indicator
+    version: 1.0.0
+    description: Block an IP, domain or hash at the tenant's controls. Needs approval by policy.
+    risk_class: high_write
+    idempotent: true
+    required_scopes: [response:execute]
+    allowed_roles: [investigation]
+    timeout_seconds: 30
+    input_schema:
+      type: object
+      additionalProperties: false
+      required: [kind, value, reason]
+      properties:
+        kind: {enum: [ip, domain, hash]}
+        value: {type: string, minLength: 1, maxLength: 500}
+        reason: {type: string, minLength: 1, maxLength: 1000}
+    output_schema: *action_output
+
+  - name: response.isolate_host
+    version: 1.0.0
+    description: Network-isolate a host through the EDR. Destructive; needs approval by policy.
+    risk_class: destructive
+    idempotent: true
+    required_scopes: [response:execute]
+    allowed_roles: [investigation]
+    timeout_seconds: 60
+    input_schema:
+      type: object
+      additionalProperties: false
+      required: [host, reason]
+      properties:
+        host: {type: string, minLength: 1, maxLength: 255}
+        reason: {type: string, minLength: 1, maxLength: 1000}
+    output_schema: *action_output
