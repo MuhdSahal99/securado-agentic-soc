@@ -37,7 +37,7 @@ Every TODO in code must have an entry here. Grouped by the phase that owns it.
 - **B-204** Postgres idempotency store for tool writes (today: in-memory, single process). Must reserve keys atomically across workers.
 - **B-205** Shared per-tenant tool rate limiter (Redis), replacing the in-process token bucket.
 - **B-206** Agent scopes: the harness builds the agent `TenantContext` with no scopes, so the gateway would deny every tool. Derive scopes from the role profile intersected with tenant grants (Phase 3 Batch 6).
-- **B-207** Downstream fencing: write adapters must send `fencing_token` and `idempotency_key` to RiskPulse and other targets so a run cancelled after the gateway check is still refused there.
+- **B-207** Downstream fencing: write adapters must send `fencing_token` and `idempotency_key` to RiskPulse and other targets so a run cancelled after the gateway check is still refused there. The mock action backend enforces this (Batch 3); `RiskPulseClient.add_note` has no fencing parameter yet.
 
 ## Phase 6: hardening
 - **B-501** Real migration tool for Postgres schemas (today: idempotent `ensure_schema`).

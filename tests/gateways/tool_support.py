@@ -56,11 +56,13 @@ class Rig:
     ids: SequentialIdFactory
 
 
-def make_rig(role=Role.INVESTIGATION, adapters=None, registry=REGISTRY):
+def make_rig(role=Role.INVESTIGATION, adapters=None, registry=REGISTRY, adapters_factory=None):
     clock = FrozenClock(datetime(2026, 6, 1, 12, tzinfo=UTC))
     ids = SequentialIdFactory()
     executor = InMemoryExecutor(ids, clock)
     audit = InMemoryAuditSink(ids, clock)
+    if adapters_factory is not None:
+        adapters = adapters_factory(clock, ids)
     if adapters is None:
         adapters = {name: ScriptedAdapter() for name in REGISTRY.names()}
     task = Task.new(CTX, ids, clock, objective="investigate", role=role, idempotency_key="k1")
