@@ -62,6 +62,8 @@ class LLMRequest(Contract):
     tenant_id: str = Field(pattern=TENANT_ID_PATTERN)
     run_id: RunId | None = None
     tier: ModelTier = ModelTier.STANDARD
+    model: str | None = Field(default=None, max_length=200)
+    """Set by the LLM Gateway from tier routing; callers leave it empty."""
     system: str = Field(min_length=1)
     messages: tuple[Message, ...] = Field(min_length=1)
     tools: tuple[ToolSpec, ...] = ()

@@ -90,5 +90,5 @@ class FakeLLM:
                 input_tokens=estimate_tokens(prompt),
                 output_tokens=estimate_tokens(step.text),
             ),
-            model=FAKE_MODEL,
+            model=request.model or FAKE_MODEL,
         )

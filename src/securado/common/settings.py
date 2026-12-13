@@ -13,7 +13,7 @@ from pydantic import SecretStr, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 _REGION_RE = re.compile(r"^[a-z]{2}(-gov)?-[a-z]+-\d$")
-_CROSS_REGION_PREFIXES = ("global.", "us.", "us-gov.", "eu.", "apac.", "jp.", "au.", "ca.")
+CROSS_REGION_PREFIXES = ("global.", "us.", "us-gov.", "eu.", "apac.", "jp.", "au.", "ca.")
 
 
 class Environment(StrEnum):
@@ -108,7 +108,7 @@ class Settings(BaseSettings):
         if not self.bedrock_model_id:
             raise ValueError("llm_provider=bedrock needs bedrock_model_id")
         if not self.bedrock_allow_cross_region and self.bedrock_model_id.startswith(
-            _CROSS_REGION_PREFIXES
+            CROSS_REGION_PREFIXES
         ):
             raise ValueError(
                 "bedrock_model_id is a cross-region inference profile; "
