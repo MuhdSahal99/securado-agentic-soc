@@ -6,7 +6,7 @@ and the Tool Gateway (tools). Swap the executor and audit sink for Postgres
 ones, or the LLM client for Bedrock, without touching anything else.
 """
 
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
 from decimal import Decimal
 from pathlib import Path
@@ -27,6 +27,7 @@ from securado.gateways.llm.config import LLMGatewayConfig, load_llm_config
 from securado.gateways.llm.gateway import LLMGateway, LLMGatewayDeps, Sleep
 from securado.gateways.mcp.dispatch import DispatchDeps, GovernedDispatcher
 from securado.gateways.mcp.server import McpServerDeps, McpSessions
+from securado.gateways.tool.adapter import ToolAdapter
 from securado.gateways.tool.gateway import RegistryToolGateway, ToolGatewayDeps
 from securado.gateways.tool.idempotency import InMemoryIdempotencyStore
 from securado.gateways.tool.ratelimit import InMemoryRateLimiter
@@ -72,6 +73,10 @@ class LocalOptions:
     approval_config: ApprovalConfig = field(default_factory=ApprovalConfig)
     fixtures: MockFixtures | None = None
     """Mock read-tool answers; configs/mock/fixtures.yaml when None."""
+    backend: MockActionBackend | None = None
+    """Mock action backend; a fresh one when None."""
+    wrap_adapter: Callable[[str, ToolAdapter], ToolAdapter] | None = None
+    """Drill seam: wrap each tool adapter (by tool name), e.g. to inject faults."""
 
 
 @dataclass(frozen=True)
@@ -133,7 +138,7 @@ def build_local_stack(
         )
     )
     riskpulse = MockRiskPulse(clock)
-    backend = MockActionBackend()
+    backend = opts.backend or MockActionBackend()
     adapters = build_mock_adapters(
         fixtures=opts.fixtures or load_fixtures(configs / "mock" / "fixtures.yaml"),
         riskpulse=riskpulse,
@@ -141,6 +146,8 @@ def build_local_stack(
         ids=ids,
         clock=clock,
     )
+    if opts.wrap_adapter is not None:
+        adapters = {name: opts.wrap_adapter(name, a) for name, a in adapters.items()}
     tools = RegistryToolGateway(
         ToolGatewayDeps(
             registry=load_registry(configs / "tools"),

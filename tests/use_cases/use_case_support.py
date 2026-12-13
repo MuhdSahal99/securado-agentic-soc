@@ -118,9 +118,11 @@ def use_case_stack(
     use_case: UseCase,
     make_options: Callable[[Any, Any], LocalOptions] | None = None,
     ids: IdFactory | None = None,
+    wrap_client: Callable[[Any], Any] | None = None,
 ) -> Any:
     """The local stack with a node-scripted model. ``make_options(ids, clock)``
-    can swap in other stores (e.g. Postgres)."""
+    can swap in other stores (e.g. Postgres); ``wrap_client`` can put a
+    fault-injecting client in front of the scripted model (drills)."""
     tracer, _ = in_memory_tracer()
     ids = ids or SequentialIdFactory()
     clock = FrozenClock(datetime(2026, 6, 1, 9, tzinfo=UTC))
@@ -131,7 +133,7 @@ def use_case_stack(
     client = NodeScriptedLLM(use_case)
     stack = build_local_stack(
         ROOT,
-        client=client,
+        client=wrap_client(client) if wrap_client else client,
         ids=ids,
         clock=clock,
         tracer=tracer,

@@ -39,6 +39,10 @@ class Worker:
         self._d = deps
         self._id = worker_id
 
+    @property
+    def worker_id(self) -> str:
+        return self._id
+
     async def run_once(self) -> WorkResult | None:
         """Lease and drive one run. None when nothing is claimable."""
         lease = self._d.executor.acquire(self._id)

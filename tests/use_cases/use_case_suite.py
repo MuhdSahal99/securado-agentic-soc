@@ -37,15 +37,19 @@ def approver(name, group):
     )
 
 
-def run_use_case(name, make_options=None, ids=None):
+def work(stack):
+    """Drive every claimable run until the stack is idle."""
+    asyncio.run(stack.worker("uc-worker").run_until_idle())
+
+
+def run_use_case(name, make_options=None, ids=None, *, wrap_client=None, drive=work):
+    """The use case end to end. ``drive(stack)`` runs the workers (drills swap it)."""
     use_case = load_use_case(name)
-    stack, model = use_case_stack(use_case, make_options, ids)
+    stack, model = use_case_stack(use_case, make_options, ids, wrap_client)
     case_id = open_case(stack, RISKPULSE, use_case)
     view = asyncio.run(stack.intake.receive(RISKPULSE, intake_body(use_case, case_id)))
     assert view.created and view.workflow == use_case.workflow
-    worker = stack.worker("uc-worker")
-
-    asyncio.run(worker.run_until_idle())
+    drive(stack)
     # The response action parks its child run until people approve it.
     [expected] = use_case.approvals
     [request] = stack.approvals.list_open(READER)
@@ -61,7 +65,7 @@ def run_use_case(name, make_options=None, ids=None):
 
     for i in range(expected["required"]):
         stack.approvals.decide(approver(f"lead-{i}", expected["group"]), request.id, Vote.APPROVE)
-    asyncio.run(worker.run_until_idle())
+    drive(stack)
 
     final = stack.intake.orchestration(RISKPULSE, view.run_id)
     return Result(use_case, stack, model, case_id, request, final)

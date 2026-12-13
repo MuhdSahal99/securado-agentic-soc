@@ -6,6 +6,7 @@ from pathlib import Path
 import pytest
 from loop_support import CTX, make_rig, once, submit
 
+from securado.common.errors import ConfigurationError
 from securado.contracts.run import RunState
 from securado.contracts.tool_call import RiskClass
 from securado.executor.memory import InMemoryExecutor
@@ -162,3 +163,29 @@ def test_only_investigation_may_propose_response_actions():
     assert PROFILES["communication"].risk_ceiling is RiskClass.LOW_WRITE
     assert PROFILES["verdict_validation"].risk_ceiling is RiskClass.READ
     assert PROFILES["verdict_validation"].model_tier != PROFILES["investigation"].model_tier
+
+
+CLAIM_SCHEMA = {
+    "type": "object",
+    "properties": {"note_added": {"type": "boolean"}, "summary": {"type": "string"}},
+}
+
+
+def test_a_claim_needs_a_successful_call_of_its_tool():
+    answer = json.dumps({"summary": "done", "note_added": True})
+    claims = {"note_added": "case.add_note"}
+    _, problems = verify_output(answer, CLAIM_SCHEMA, (), claims, succeeded=())
+    assert problems == ["note_added is claimed but case.add_note did not succeed in this run"]
+    _, problems = verify_output(answer, CLAIM_SCHEMA, (), claims, succeeded={"case.add_note"})
+    assert problems == []
+    honest = json.dumps({"summary": "could not add the note", "note_added": False})
+    assert verify_output(honest, CLAIM_SCHEMA, (), claims)[1] == []
+
+
+def test_profile_claims_must_name_known_fields_and_allowed_tools(tmp_path):
+    source = (ROOT / "configs" / "agents" / "communication.yaml").read_text()
+    bad = tmp_path / "communication.yaml"
+    bad.write_text(source + "  ticket_id_x: response.isolate_host\n")
+    with pytest.raises(ConfigurationError, match="claims"):
+        load_role_profile(bad)
+    assert PROFILES["communication"].claims["note_added"] == "case.add_note"
