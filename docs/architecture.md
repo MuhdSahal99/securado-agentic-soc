@@ -53,7 +53,7 @@ recorded. The build spec is the source of truth; this page tracks what exists.
 | `harness/state.py` | Checkpointed execution state: steps, tool records, evidence ids, usage |
 | `harness/termination.py` | Stop checks: cancel, final answer, budget, repeated call, no new evidence |
 | `harness/context.py` | Layered system prompt, untrusted-data wrapping, compaction, role profiles (`configs/agents/`) |
-| `executor/` | `DurableExecutor` interface, pure lease/fencing rules (`core.py`), in-memory executor; Postgres executor next |
+| `executor/` | `DurableExecutor` interface, pure lease/fencing rules (`core.py`), in-memory and Postgres executors (row locks, `SKIP LOCKED`, fencing compare-and-swap) |
 | `harness/policy.py` | Default-deny policy engine over `configs/policies/*.yaml`, most-restrictive combination, code floors |
 
 ## Key rules (see CLAUDE.md)

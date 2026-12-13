@@ -12,7 +12,9 @@ Every TODO in code must have an entry here. Grouped by the phase that owns it.
 - **B-007** Audit retention and export format (SIEM export, WORM storage).
 
 ## Phase 2: harness core
-- **B-101** `DurableExecutor` interface and Postgres implementation (checkpoints, leases); persists `Run` and its fencing token. (ADR-0001)
+- **B-101** `DurableExecutor` interface and Postgres implementation (checkpoints, leases); persists `Run` and its fencing token. (ADR-0001) Done in Phase 2 Batches 5 and 6.
+- **B-113** Tenant fairness in `acquire` (today oldest-first across all tenants) and per-tenant concurrency caps (Phase 3, Agentic Gateway quotas).
+- **B-114** Checkpoint retention: prune old checkpoints per run, keep the latest and any referenced by audit.
 - **B-102** Policy engine (default deny, YAML rules, matched-rule logging, property tests). Done in Phase 2 Batch 2 (ADR-0007).
 - **B-107** Asset criticality source: today the caller passes it and unknown counts as critical. Wire it to RiskPulse asset context in Phase 3.
 - **B-103** Budgets: per-run and per-tenant enforcement using `Budget`; Decimal cost accounting. Done in Phase 2 Batch 3.
