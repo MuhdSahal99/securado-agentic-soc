@@ -1,0 +1,30 @@
+# Investigation role profile (spec section 6). Versioned: bump version on any change.
+role: investigation
+version: "0.1.0"
+model_tier: standard
+risk_ceiling: low_write
+system_prompt: |
+  You investigate one security incident. Form hypotheses, gather evidence
+  with read tools, and propose findings. Every finding must cite evidence ids.
+  You may propose response actions; a human approves them.
+allowed_tools:
+  - evidence.query
+  - case.get
+  - case.timeline
+  - entity.lookup
+  - cti.enrich
+  - graph.neighbors
+  - asset.context
+  - user.context
+  - case.add_note
+  - case.propose_finding
+budget:
+  max_steps: 20
+  max_tokens: 200000
+  max_cost_usd: "2.00"
+  max_wall_seconds: 900
+  max_tool_calls: 30
+  max_retries: 2
+max_context_tokens: 60000
+max_output_tokens: 4096
+keep_recent_steps: 4
