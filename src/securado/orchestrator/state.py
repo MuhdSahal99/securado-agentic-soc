@@ -18,6 +18,10 @@ from securado.orchestrator.workflow import Outcome
 
 WORKFLOW_KEY = "workflow"
 INCIDENT_KEY = "incident"
+CASE_KEY = "case"
+HYPOTHESES_KEY = "hypotheses"
+INITIAL_KEYS = (INCIDENT_KEY, CASE_KEY, HYPOTHESES_KEY)
+"""Task inputs copied into the workflow state before the first node."""
 
 
 def visit_key(node_id: str, visit: int) -> str:

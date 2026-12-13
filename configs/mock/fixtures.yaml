@@ -9,18 +9,28 @@ tenants:
     entity.lookup:
       "user:alice": {summary: "Alice Rahman, finance analyst, MFA enrolled", attributes: {department: finance}}
       "host:ws-042": {summary: "Windows 11 workstation assigned to alice", attributes: {os: windows}}
+      "host:ws-117": {summary: "Windows 11 engineering workstation assigned to bob", attributes: {os: windows}}
+      "user:bob": {summary: "Bob Saidi, build engineer, local admin on ws-117", attributes: {department: engineering}}
     cti.enrich:
       "ip:203.0.113.7": {summary: "Hosting provider IP, seen in 2 credential-stuffing reports", attributes: {reputation: suspicious}}
+      "hash:9f2c4e1a7b3d5f60812a4c6e8b0d2f4a6c8e0b2d4f6a8c0e2b4d6f8a0c2e4b6d": {summary: "Known QakBot loader, first seen 2026-05-20", attributes: {reputation: malicious, family: qakbot}}
+      "domain:update-cdn.example.net": {summary: "QakBot command and control domain", attributes: {reputation: malicious}}
     graph.neighbors:
       "user:alice": {summary: "alice -> ws-042, alice -> 203.0.113.7 (new)", attributes: {edges: 2}}
+      "hash:9f2c4e1a7b3d5f60812a4c6e8b0d2f4a6c8e0b2d4f6a8c0e2b4d6f8a0c2e4b6d": {summary: "Hash seen only on ws-117", attributes: {hosts: 1}}
+      "host:ws-042": {summary: "ws-042 -> alice, ws-042 -> pay-app-01", attributes: {edges: 2}}
+      "host:ws-117": {summary: "ws-117 -> bob, ws-117 -> update-cdn.example.net, ws-117 -> fs-02 (SMB)", attributes: {edges: 3}}
     ml.score:
       "user:alice": {score: 0.82, summary: "Login pattern unusual for this user"}
+      "host:ws-117": {score: 0.91, summary: "Process and network behaviour unusual for this host"}
       default: {score: 0.1, summary: "Nothing unusual"}
     asset.context:
       ws-042: {criticality: high, owner: finance, summary: "Finance workstation with payment app access"}
       dc-01: {criticality: critical, owner: it-ops, summary: "Domain controller"}
+      ws-117: {criticality: medium, owner: engineering, summary: "Engineering workstation, no production access"}
     user.context:
       alice: {summary: "Finance analyst; travels rarely; last password change 30 days ago", attributes: {privileged: false}}
+      bob: {summary: "Build engineer; local admin on ws-117 only", attributes: {privileged: false}}
   globex:
     evidence.query:
       default: {summary: "No matching events", result_count: 0}

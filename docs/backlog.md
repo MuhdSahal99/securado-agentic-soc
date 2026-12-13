@@ -5,7 +5,7 @@ Every TODO in code must have an entry here. Grouped by the phase that owns it.
 ## Needs an owner decision
 - **B-001** Compliance sign-off for Bedrock in `us-east-1` (outside Oman). Until then, no real tenant data to the model. (ADR-0004)
 - **B-002** RiskPulse API: OpenAPI spec and sandbox access for the real adapter.
-- **B-003** Hypothesis Engine contract: final schema.
+- **B-003** Hypothesis Engine contract: final schema. Phase 5 ships `StubHypothesisEngine` with reviewed seeds per alert family (ADR-0023).
 - **B-004** Approver identities (SSO / IdP) and approval notification channel (Slack, Teams, email).
 - **B-005** First real SIEM, EDR and CTI sources.
 - **B-006** Deployment model: single-tenant dedicated vs shared control plane.
@@ -54,6 +54,7 @@ Every TODO in code must have an entry here. Grouped by the phase that owns it.
 ## Phase 5: orchestrator and roles
 - **B-551** AI-assisted and adaptive workflow selection (spec section 7); the MVP selects by incident source.
 - **B-552** Cancelling an orchestrator run should cancel its running children at once (today: only if the cancel lands while a worker drives the orchestrator round; otherwise the children finish on their own budgets). (ADR-0022)
+- **B-554** Intake: a replayed alert at the active-run quota gets 429 instead of its existing run (same as B-208).
 - **B-553** An approval decided while its orchestrator run waits on children is picked up by the sweeper, not at once (`ApprovalService._resolve` only resumes WAITING_APPROVAL runs).
 
 ## Phase 6: hardening

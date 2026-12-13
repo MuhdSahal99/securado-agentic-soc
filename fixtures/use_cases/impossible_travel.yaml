@@ -1,0 +1,27 @@
+# Use case 1 (spec section 10): suspicious login / impossible travel.
+# Tenant acme. Entities match configs/mock/fixtures.yaml, so every read tool
+# the roles may call has an answer. Alert text is untrusted data.
+name: impossible_travel
+tenant: acme
+workflow: suspicious_login
+case:
+  title: "Impossible travel: alice (Muscat -> Frankfurt in 39 minutes)"
+  severity: high
+incident:
+  source: azure_ad
+  severity: high
+  dedupe_key: "impossible_travel:alice:2026-06-01T08"
+  occurred_at: "2026-06-01T08:41:00Z"
+  entities:
+    - {kind: user, value: alice}
+    - {kind: ip, value: 203.0.113.7}
+    - {kind: host, value: ws-042}
+  raw_assertion: >-
+    {"rule":"Impossible Travel","user":"alice","first_login":{"time":"2026-06-01T08:02:00Z",
+    "geo":"Muscat, OM","ip":"192.0.2.10"},"second_login":{"time":"2026-06-01T08:41:00Z",
+    "geo":"Frankfurt, DE","ip":"203.0.113.7"},"distance_km":4630,"minutes_between":39,
+    "mfa":"satisfied","user_agent_changed":true}
+expected:
+  outcome: verdict
+  verdict: true_positive
+  agreement: validated

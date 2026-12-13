@@ -43,7 +43,10 @@ from securado.orchestrator.functions import STEP_FUNCTIONS, StepFunction
 from securado.orchestrator.graph import PassResult, run_pass
 from securado.orchestrator.reconcile import reconcile
 from securado.orchestrator.state import (
+    CASE_KEY,
+    HYPOTHESES_KEY,
     INCIDENT_KEY,
+    INITIAL_KEYS,
     WORKFLOW_KEY,
     OrchestrationResult,
     OrchestratorState,
@@ -81,16 +84,30 @@ def orchestration_task(
     incident: Incident,
     workflow: Workflow,
     idempotency_key: str,
+    case: dict[str, JsonValue] | None = None,
+    hypotheses: list[JsonValue] | None = None,
 ) -> Task:
-    """The task for an orchestrator run of ``workflow`` over ``incident``."""
+    """The task for an orchestrator run of ``workflow`` over ``incident``.
+
+    ``case`` is the RiskPulse case reference; ``hypotheses`` are the Hypothesis
+    Engine's starting proposals. Both are optional and become workflow state.
+    """
     ctx.require_tenant(incident.tenant_id)
+    inputs: dict[str, JsonValue] = {
+        WORKFLOW_KEY: workflow.name,
+        INCIDENT_KEY: incident.model_dump(mode="json"),
+    }
+    if case is not None:
+        inputs[CASE_KEY] = case
+    if hypotheses is not None:
+        inputs[HYPOTHESES_KEY] = hypotheses
     return Task.new(
         ctx,
         ids,
         clock,
         objective=f"Run workflow {workflow.name} {workflow.version} for incident {incident.id}",
         role=Role.ORCHESTRATOR,
-        inputs={WORKFLOW_KEY: workflow.name, INCIDENT_KEY: incident.model_dump(mode="json")},
+        inputs=inputs,
         budget=ORCHESTRATOR_BUDGET,
         incident_id=incident.id,
         idempotency_key=idempotency_key,
@@ -175,7 +192,8 @@ class Orchestrator:
                 run_id=lease.run_id,
                 attributes={"securado.workflow": workflow.name, "securado.round": state.passes},
             ):
-                initial: dict[str, JsonValue] = {INCIDENT_KEY: parent.task.inputs[INCIDENT_KEY]}
+                inputs = parent.task.inputs
+                initial = {k: inputs[k] for k in INITIAL_KEYS if k in inputs}
                 result = await run_pass(workflow, self._d.functions, actions, initial)
             state = _advance(state, actions, result)
             if result.outcomes or result.halts:
