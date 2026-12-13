@@ -45,7 +45,7 @@ VALUES (%s, %s, %s, %s, %s, %s, %s, %s) ON CONFLICT (tenant_id, action_id) DO NO
 _APPROVAL_BY_ACTION = "SELECT record FROM approvals WHERE tenant_id = %s AND action_id = %s"
 _APPROVAL = "SELECT record FROM approvals WHERE id = %s AND tenant_id = %s"
 _LOCK_APPROVAL = _APPROVAL + " FOR UPDATE"
-_UPDATE_APPROVAL = "UPDATE approvals SET decided = %s, record = %s WHERE id = %s"
+_UPDATE_APPROVAL = "UPDATE approvals SET decided = %s, record = %s WHERE id = %s AND tenant_id = %s"
 _OPEN = """
 SELECT record FROM approvals WHERE tenant_id = %s AND decided = 'pending' AND expires_at > %s
 ORDER BY created_at, id
@@ -66,7 +66,7 @@ VALUES (%s, %s, %s, %s, %s, %s) ON CONFLICT (tenant_id, idempotency_key) DO NOTH
 """
 _ACTION_BY_KEY = "SELECT record FROM actions WHERE tenant_id = %s AND idempotency_key = %s"
 _ACTION = "SELECT record FROM actions WHERE id = %s AND tenant_id = %s"
-_UPDATE_ACTION = "UPDATE actions SET record = %s WHERE id = %s"
+_UPDATE_ACTION = "UPDATE actions SET record = %s WHERE id = %s AND tenant_id = %s"
 _ACTIONS_FOR_RUN = (
     "SELECT record FROM actions WHERE tenant_id = %s AND run_id = %s ORDER BY created_at, id"
 )
@@ -125,7 +125,12 @@ class PostgresApprovalStore:
             updated = apply_decision(ApprovalRequest.model_validate(row[0]), decision)
             conn.execute(
                 _UPDATE_APPROVAL,
-                (_decided(updated), Jsonb(updated.model_dump(mode="json")), approval_id),
+                (
+                    _decided(updated),
+                    Jsonb(updated.model_dump(mode="json")),
+                    approval_id,
+                    ctx.tenant_id,
+                ),
             )
         return updated
 
@@ -188,7 +193,10 @@ class PostgresActionStore:
             if row is None:
                 raise NotFoundError("action not found", details={"action_id": action.id})
             check_progression(ActionRecord.model_validate(row[0]), action)
-            conn.execute(_UPDATE_ACTION, (Jsonb(action.model_dump(mode="json")), action.id))
+            conn.execute(
+                _UPDATE_ACTION,
+                (Jsonb(action.model_dump(mode="json")), action.id, ctx.tenant_id),
+            )
         return action
 
     def for_run(self, ctx: TenantContext, run_id: str) -> list[ActionRecord]:

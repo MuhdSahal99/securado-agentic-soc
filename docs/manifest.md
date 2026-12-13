@@ -62,6 +62,7 @@ Every file in the repo with a one-line purpose. **(P3)** marks files added in Ph
 - `docs/decisions/ADR-0022-orchestrator-on-langgraph.md` **(P5)**: ADR-0022: orchestrator on LangGraph, replayed over our executor (no LangGraph checkpointer)
 - `docs/decisions/ADR-0023-incident-intake-and-hypotheses.md` **(P5)**: ADR-0023: incident intake API and the Hypothesis Engine stub
 - `docs/decisions/ADR-0024-guardrails-for-untrusted-text.md` **(P6)**: ADR-0024: guardrails for untrusted text
+- `docs/decisions/ADR-0025-tenant-isolation-suite.md` **(P6)**: ADR-0025: tenant isolation suite; a foreign id looks unknown
 - `docs/manifest.md` **(P3)**: This file: every file with its purpose
 - `docs/phase5-summary.md` **(P5)**: Phase 5 summary: what was built, how a case flows, how to check it, known gaps
 
@@ -230,6 +231,12 @@ Every file in the repo with a one-line purpose. **(P3)** marks files added in Ph
 - `tests/injection/test_corpus_detection.py` **(P6)**: Every attack flagged, no benign data flagged, wrapper keeps one labelled block
 - `tests/injection/test_injection_harness.py` **(P6)**: Compromised model vs policy, approvals and guardrails, per role
 - `tests/injection/test_injection_intake.py` **(P6)**: Injected alert text is flagged at intake but steers nothing
+- `tests/isolation/isolation_suite.py` **(P6)**: Globex probes against acme records, shared by memory and Postgres
+- `tests/isolation/isolation_support.py` **(P6)**: Two-tenant world: a full acme scenario through the public surfaces
+- `tests/isolation/test_isolation_keys.py` **(P6)**: Same keys across tenants: runs, intake, tool idempotency, rate limits, budgets, quotas, audit chains
+- `tests/isolation/test_isolation_memory.py` **(P6)**: Isolation probes on the in-memory stack
+- `tests/isolation/test_isolation_postgres.py` **(P6)**: Isolation probes and tenant_id schema check on Postgres (integration)
+- `tests/isolation/test_tenant_scoped_interfaces.py` **(P6)**: Every store and gateway method takes the tenant first
 - `tests/orchestrator/conftest.py` **(P5)**: Orchestrator test fixtures
 - `tests/orchestrator/orchestrator_support.py` **(P5)**: Shared profiles and workflow catalog for orchestrator tests
 - `tests/orchestrator/test_conditions.py` **(P5)**: Branch condition evaluation

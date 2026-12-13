@@ -79,7 +79,7 @@ FOR UPDATE SKIP LOCKED
 _UPDATE_RUN = """
 UPDATE runs SET state = %s, fencing_token = %s, lease_owner = %s,
                 lease_expires_at = %s, record = %s
-WHERE id = %s AND fencing_token = %s
+WHERE id = %s AND tenant_id = %s AND fencing_token = %s
 """
 _INSERT_CHECKPOINT = """
 INSERT INTO run_checkpoints (run_id, seq, tenant_id, id, fencing_token, checkpoint)
@@ -108,6 +108,7 @@ def _write(conn: psycopg.Connection, before: RunRecord, after: RunRecord) -> Non
             after.lease_expires_at,
             Jsonb(after.model_dump(mode="json")),
             run.id,
+            run.tenant_id,
             before.run.fencing_token,
         ),
     )
