@@ -61,12 +61,13 @@ Every TODO in code must have an entry here. Grouped by the phase that owns it.
 - **B-503** Agentic Gateway authentication via OIDC/JWT with tenant and scope claims, replacing static service tokens.
 - **B-501** Real migration tool for Postgres schemas (today: idempotent `ensure_schema`).
 - **B-502** Connection pooling for Postgres sinks (today: one connection per call).
-- **B-503** Periodic `verify_chain` job and alerting on a broken audit chain.
+- **B-503** Periodic `verify_chain` job and alerting on a broken audit chain. Done in Phase 6 Batch 7 (ADR-0029).
 - **B-555** Model-based injection classifier behind the LLM Gateway, scored against the Batch 2 corpus, to complement the regex guardrails (ADR-0024).
 - **B-556** Postgres row-level security keyed on a per-connection tenant setting, so a query that forgets `tenant_id` returns nothing (ADR-0025).
 - **B-557** Deterministic escalation note to RiskPulse (no model) when an orchestration escalates for a failed child, retried until RiskPulse accepts it (ADR-0026).
 - **B-558** Profile the Postgres path under load (0.65 incidents/s vs 4.7 in memory, ADR-0027) with connection pooling (B-502), and add a load floor to CI once stable.
 - **B-559** First eval baseline on Bedrock (after B-202): tune the `bedrock` thresholds, grow the dataset (phishing, DLP, disputed verdicts that need review), and run it nightly.
+- **B-560** Route `alert.*` logs (audit chain broken, and later others) to the on-call channel, and schedule `make audit-verify` (incremental hourly, full daily) in deployed environments.
 
 ## Phase 7: real integrations
 - **B-601** Real RiskPulse adapter, mapping RiskPulse fields and statuses only inside `riskpulse_client/`.

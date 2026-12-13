@@ -96,6 +96,20 @@ recorded. The build spec is the source of truth; this page tracks what exists.
 
 See `docs/phase5-summary.md` for how a case flows and the known gaps.
 
+## Built in Phase 6 (hardening)
+
+| Package | What it gives |
+|---|---|
+| `harness/guardrails.py`, `harness/context.py` | Instruction-like untrusted text flagged and labelled, hidden characters stripped, secrets refused in write args (ADR-0024) |
+| `fixtures/injection/`, `tests/injection/` | Prompt-injection corpus and a compromised model against every role (ADR-0024) |
+| `tests/isolation/` | Second tenant probes every route, service and store; foreign ids look unknown (ADR-0025) |
+| `tests/drills/` | Worker crashes, model outage, tool timeouts, RiskPulse down (ADR-0026) |
+| `tests/load/` | Many tenants and competing workers on simulated time, `make load` (ADR-0027) |
+| `evals/`, `src/securado/evals/` | Fixed dataset scored with thresholds per model profile, `make eval` (ADR-0028) |
+| `audit/verify_job.py` | Incremental and full audit chain checks per tenant with anchors and an alert, `make audit-verify` (ADR-0029) |
+
+See `docs/phase6-summary.md` for what the hardening found and the known gaps.
+
 ## Key rules (see CLAUDE.md)
 
 1. The model proposes; only the policy engine allows. Default deny.
@@ -119,4 +133,7 @@ ADR-0014 approval enforcement, ADR-0015 approvals API, ADR-0016 MCP server,
 ADR-0017 MCP client allow-list, ADR-0018 roles and verified output,
 ADR-0019 workflow definitions, ADR-0020 parent and child runs,
 ADR-0021 delegation and reconciliation, ADR-0022 orchestrator on LangGraph,
-ADR-0023 incident intake and hypotheses.
+ADR-0023 incident intake and hypotheses,
+ADR-0024 guardrails for untrusted text, ADR-0025 tenant isolation suite,
+ADR-0026 failure drills, ADR-0027 load tests, ADR-0028 evals,
+ADR-0029 audit verify job.
