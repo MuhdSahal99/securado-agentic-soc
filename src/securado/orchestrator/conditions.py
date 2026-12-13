@@ -16,7 +16,7 @@ from pydantic import Field, JsonValue, model_validator
 from securado.contracts.base import Contract
 
 PATH_PATTERN = r"^[a-z][a-z0-9_]*(\.[a-z0-9_]+)*$"
-_MISSING = object()
+MISSING = object()
 
 
 class Op(StrEnum):
@@ -58,7 +58,7 @@ def lookup(state: Mapping[str, JsonValue], path: str) -> object:
         elif isinstance(current, list) and part.isdigit() and int(part) < len(current):
             current = current[int(part)]
         else:
-            return _MISSING
+            return MISSING
     return current
 
 
@@ -78,10 +78,10 @@ def _ordered(op: Op, actual: object, expected: JsonValue) -> bool:
 
 def _compare(op: Op, actual: object, expected: JsonValue) -> bool:
     if op is Op.EXISTS:
-        return (actual is not _MISSING) == expected
+        return (actual is not MISSING) == expected
     if op is Op.NE:
-        return actual is _MISSING or actual != expected
-    if actual is _MISSING:
+        return actual is MISSING or actual != expected
+    if actual is MISSING:
         return False
     if op is Op.EQ:
         return actual == expected
