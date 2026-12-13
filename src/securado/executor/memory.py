@@ -112,6 +112,14 @@ class InMemoryExecutor:
         with self._lock:
             return self._record(ctx.tenant_id, run_id)
 
+    def count_active(self, ctx: TenantContext) -> int:
+        with self._lock:
+            return sum(
+                1
+                for r in self._records.values()
+                if r.run.tenant_id == ctx.tenant_id and not r.run.is_terminal
+            )
+
     def _record(self, tenant_id: str, run_id: str) -> RunRecord:
         record = self._records.get(run_id)
         if record is None or record.run.tenant_id != tenant_id:

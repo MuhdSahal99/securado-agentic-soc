@@ -39,7 +39,11 @@ Every TODO in code must have an entry here. Grouped by the phase that owns it.
 - **B-206** Agent scopes: the harness builds the agent `TenantContext` with no scopes, so the gateway would deny every tool. Derive scopes from the role profile intersected with tenant grants (Phase 3 Batch 6).
 - **B-207** Downstream fencing: write adapters must send `fencing_token` and `idempotency_key` to RiskPulse and other targets so a run cancelled after the gateway check is still refused there. The mock action backend enforces this (Batch 3); `RiskPulseClient.add_note` has no fencing parameter yet.
 
+- **B-208** Agentic Gateway: a create replay at the active-run quota gets 429 instead of the existing run, because the executor has no lookup by idempotency key yet.
+- **B-209** Run event stream polls the executor; switch to Postgres LISTEN/NOTIFY or Redis pub/sub so many watchers don't poll.
+
 ## Phase 6: hardening
+- **B-503** Agentic Gateway authentication via OIDC/JWT with tenant and scope claims, replacing static service tokens.
 - **B-501** Real migration tool for Postgres schemas (today: idempotent `ensure_schema`).
 - **B-502** Connection pooling for Postgres sinks (today: one connection per call).
 - **B-503** Periodic `verify_chain` job and alerting on a broken audit chain.

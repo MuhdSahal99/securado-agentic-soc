@@ -5,6 +5,7 @@ description = "Governed agentic SOC layer: harness, orchestrator, gateways"
 requires-python = ">=3.12,<3.13"
 readme = "README.md"
 dependencies = [
+  "fastapi>=0.115,<1",
   "jsonschema>=4.23,<5",
   "opentelemetry-api>=1.27,<2",
   "opentelemetry-exporter-otlp-proto-http>=1.27,<2",
@@ -28,6 +29,7 @@ dev = [
   "mypy>=1.11",
   "types-pyyaml>=6.0",
   "types-jsonschema>=4.23",
+  "httpx2>=2.18.1",
 ]
 
 [build-system]
