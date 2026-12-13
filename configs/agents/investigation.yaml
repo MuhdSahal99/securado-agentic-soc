@@ -2,7 +2,7 @@
 role: investigation
 version: "0.1.0"
 model_tier: standard
-risk_ceiling: low_write
+risk_ceiling: destructive   # may PROPOSE any action; policy and approvals decide
 system_prompt: |
   You investigate one security incident. Form hypotheses, gather evidence
   with read tools, and propose findings. Every finding must cite evidence ids.
@@ -18,6 +18,9 @@ allowed_tools:
   - user.context
   - case.add_note
   - case.propose_finding
+  - response.disable_account
+  - response.isolate_host
+  - response.block_indicator
 budget:
   max_steps: 20
   max_tokens: 200000

@@ -1,0 +1,404 @@
+"""The agent loop (spec section 6): one explicit, testable loop per run.
+
+Per step: assemble context, call the LLM Gateway, then for every proposed
+tool use ask the policy engine; only ALLOWed calls reach the Tool Gateway,
+with the lease's fencing token. Checkpoint after every step. A call that
+needs approval ends the step and parks the run in WAITING_APPROVAL, so no
+worker or model is held. Stop conditions come from ``termination``.
+
+Errors: a retryable error propagates and the lease is left to expire, so the
+executor (the only retry owner) retries from the last checkpoint. A terminal
+error fails the run with its error code. A lost fencing token ends the worker
+without writing anything.
+"""
+
+from collections.abc import Mapping
+from dataclasses import dataclass, field
+from enum import StrEnum
+
+from securado.audit.writer import AuditSink
+from securado.common.canonical import sha256_hex
+from securado.common.clock import Clock
+from securado.common.errors import (
+    BudgetExceededError,
+    ConfigurationError,
+    FencingTokenRejectedError,
+    SecuradoError,
+)
+from securado.common.ids import IdFactory
+from securado.common.tenancy import ActorKind, TenantContext
+from securado.contracts.base import Contract
+from securado.contracts.run import RunState
+from securado.contracts.task import Role, Task
+from securado.contracts.tool_call import RiskClass, ToolCall, ToolOutcome
+from securado.executor.interface import DurableExecutor, Lease, RunUsage
+from securado.gateways.llm.client import StopReason as LLMStop
+from securado.gateways.llm.client import ToolUse
+from securado.gateways.llm.gateway import LLMGateway
+from securado.gateways.tool.interface import ToolDescriptor, ToolGateway
+from securado.harness import termination
+from securado.harness.budgets import (
+    BudgetKind,
+    BudgetUsage,
+    PriceTable,
+    TenantLedger,
+    tool_call_allowed,
+)
+from securado.harness.context import RoleProfile, assemble
+from securado.harness.policy import Decision, PolicyDecision, PolicyEngine, PolicyInput
+from securado.harness.state import (
+    MAX_TOOL_SUMMARY,
+    HarnessState,
+    StepRecord,
+    ToolRecord,
+    ToolStatus,
+)
+from securado.harness.tracing import RunTracer, SpanName, set_attributes, set_llm_usage
+
+TOOL_NOT_AVAILABLE = "harness.tool_not_available"
+RISK_CEILING = "harness.role_risk_ceiling"
+_RISK_ORDER = {r: i for i, r in enumerate(RiskClass)}
+
+
+class StepSignal(StrEnum):
+    CONTINUE = "continue"
+    APPROVAL = "approval"
+    TOOL_BUDGET = "tool_budget"
+
+
+@dataclass(frozen=True)
+class HarnessDeps:
+    executor: DurableExecutor
+    llm: LLMGateway
+    tools: ToolGateway
+    policy: PolicyEngine
+    audit: AuditSink
+    tracer: RunTracer
+    clock: Clock
+    ids: IdFactory
+    prices: PriceTable
+    ledger: TenantLedger
+    profiles: Mapping[Role, RoleProfile]
+    stall: termination.StallConfig = field(default_factory=termination.StallConfig)
+
+
+class LoopOutcome(Contract):
+    run_id: str
+    state: RunState
+    reason: str
+    steps: int
+
+
+class AgentHarness:
+    def __init__(self, deps: HarnessDeps) -> None:
+        self._d = deps
+
+    async def run_once(self, worker_id: str) -> LoopOutcome | None:
+        lease = self._d.executor.acquire(worker_id)
+        return None if lease is None else await self.drive(lease)
+
+    async def drive(self, lease: Lease) -> LoopOutcome:
+        ctx = TenantContext(
+            tenant_id=lease.tenant_id,
+            actor_id=f"agent:{lease.worker_id}",
+            actor_kind=ActorKind.AGENT,
+        )
+        task = self._d.executor.get(ctx, lease.run_id).task
+        state = self._restore(ctx, lease, task)
+        attrs = {"securado.role": task.role.value, "securado.attempt": lease.attempt}
+        with self._d.tracer.span(
+            SpanName.RUN, tenant_id=ctx.tenant_id, run_id=lease.run_id, attributes=attrs
+        ):
+            try:
+                return await self._loop(ctx, lease, task, state)
+            except FencingTokenRejectedError:
+                run = self._d.executor.get(ctx, lease.run_id).run
+                return LoopOutcome(
+                    run_id=run.id, state=run.state, reason="lost authority", steps=run.steps
+                )
+            except SecuradoError as exc:
+                if exc.retryable:
+                    raise
+                return self._finish(ctx, lease, state, RunState.FAILED, f"error: {exc.code}")
+
+    def _restore(self, ctx: TenantContext, lease: Lease, task: Task) -> HarnessState:
+        checkpoint = self._d.executor.latest_checkpoint(ctx, lease.run_id)
+        if checkpoint is None:
+            state = HarnessState(
+                run_id=lease.run_id,
+                tenant_id=ctx.tenant_id,
+                task_id=task.id,
+                started_at=self._d.clock.now(),
+            )
+        else:
+            state = HarnessState.model_validate(checkpoint.payload)
+        usage = state.usage.model_copy(update={"retries": lease.attempt - 1})
+        return state.model_copy(update={"usage": usage})
+
+    async def _loop(
+        self, ctx: TenantContext, lease: Lease, task: Task, state: HarnessState
+    ) -> LoopOutcome:
+        profile = self._d.profiles.get(task.role)
+        if profile is None:
+            raise ConfigurationError(f"no role profile for {task.role}")
+        while True:
+            run = self._d.executor.get(ctx, lease.run_id).run
+            elapsed = (self._d.clock.now() - state.started_at).total_seconds()
+            stop = termination.check(
+                state,
+                task.budget,
+                elapsed,
+                cancelled=run.state is RunState.CANCELLED,
+                stall=self._d.stall,
+            )
+            if stop is None:
+                try:
+                    self._d.ledger.check(ctx.tenant_id, self._d.clock.now())
+                except BudgetExceededError:
+                    stop = _budget_stop(BudgetKind.COST, "tenant daily budget exhausted")
+            if stop is not None:
+                return self._stop(ctx, lease, state, stop)
+            state, signal = await self._step(ctx, lease, task, profile, state)
+            if signal is StepSignal.APPROVAL:
+                return self._finish(
+                    ctx, lease, state, RunState.WAITING_APPROVAL, "approval required"
+                )
+            if signal is StepSignal.TOOL_BUDGET:
+                stop = _budget_stop(BudgetKind.TOOL_CALLS, "budget exceeded: tool_calls")
+                return self._stop(ctx, lease, state, stop)
+            lease = self._d.executor.heartbeat(lease)
+
+    async def _step(
+        self,
+        ctx: TenantContext,
+        lease: Lease,
+        task: Task,
+        profile: RoleProfile,
+        state: HarnessState,
+    ) -> tuple[HarnessState, StepSignal]:
+        index = len(state.steps)
+        with self._d.tracer.span(
+            SpanName.STEP, tenant_id=ctx.tenant_id, run_id=lease.run_id, attributes={"step": index}
+        ):
+            request = assemble(ctx, state, task, profile, tools=self._d.tools.specs(ctx))
+            with self._d.tracer.span(
+                SpanName.LLM_CALL, tenant_id=ctx.tenant_id, run_id=lease.run_id
+            ) as span:
+                response = await self._d.llm.complete(ctx, request)
+                usage = response.usage
+                cost = self._d.prices.cost(response.model, usage.input_tokens, usage.output_tokens)
+                set_llm_usage(
+                    span,
+                    model=response.model,
+                    input_tokens=usage.input_tokens,
+                    output_tokens=usage.output_tokens,
+                    cost_usd=cost,
+                )
+            tokens = usage.input_tokens + usage.output_tokens
+            totals = state.usage.charge(steps=1, tokens=tokens, cost_usd=cost)
+            self._d.ledger.charge(ctx.tenant_id, self._d.clock.now(), tokens=tokens, cost_usd=cost)
+            records: list[ToolRecord] = []
+            for use in response.tool_uses:
+                record, totals = await self._tool(
+                    ctx, lease, use, task=task, profile=profile, index=index, totals=totals
+                )
+                records.append(record)
+            step = StepRecord(
+                index=index,
+                text=response.content,
+                tool_uses=response.tool_uses,
+                tool_results=tuple(records),
+                input_tokens=usage.input_tokens,
+                output_tokens=usage.output_tokens,
+            )
+            state = state.with_step(step, totals)
+            final = response.content.strip()
+            if not response.tool_uses and response.stop_reason is LLMStop.END_TURN and final:
+                state = state.model_copy(update={"final_answer": final})
+            self._checkpoint(ctx, lease, state, step)
+        statuses = {r.status for r in records}
+        if ToolStatus.APPROVAL_REQUIRED in statuses:
+            return state, StepSignal.APPROVAL
+        if ToolStatus.SKIPPED_BUDGET in statuses:
+            return state, StepSignal.TOOL_BUDGET
+        return state, StepSignal.CONTINUE
+
+    async def _tool(
+        self,
+        ctx: TenantContext,
+        lease: Lease,
+        use: ToolUse,
+        *,
+        task: Task,
+        profile: RoleProfile,
+        index: int,
+        totals: BudgetUsage,
+    ) -> tuple[ToolRecord, BudgetUsage]:
+        args_hash = sha256_hex(use.arguments)
+        base = {"tool_use_id": use.id, "tool_name": use.name, "args_hash": args_hash}
+        descriptor = self._d.tools.describe(ctx, use.name)
+        if descriptor is None or not profile.allows_tool(use.name):
+            denied = ToolRecord(
+                **base, decision=Decision.DENY, rule_id=TOOL_NOT_AVAILABLE, status=ToolStatus.DENIED
+            )
+            return denied, totals
+        if _RISK_ORDER[descriptor.risk_class] > _RISK_ORDER[profile.risk_ceiling]:
+            denied = ToolRecord(
+                **base, decision=Decision.DENY, rule_id=RISK_CEILING, status=ToolStatus.DENIED
+            )
+            return denied, totals
+        decision = self._decide(ctx, lease, task, descriptor)
+        verdict = {"decision": decision.decision, "rule_id": decision.rule_id}
+        if decision.decision is Decision.DENY:
+            return ToolRecord(**base, **verdict, status=ToolStatus.DENIED), totals
+        if decision.decision is Decision.REQUIRE_APPROVAL:
+            self._note_approval(ctx, lease, use, decision.approver_group or "")
+            return ToolRecord(**base, **verdict, status=ToolStatus.APPROVAL_REQUIRED), totals
+        if not tool_call_allowed(task.budget, totals):
+            return ToolRecord(**base, **verdict, status=ToolStatus.SKIPPED_BUDGET), totals
+        call = ToolCall.new(
+            ctx,
+            self._d.ids,
+            self._d.clock,
+            run_id=lease.run_id,
+            tool_name=use.name,
+            tool_version=descriptor.version,
+            args=use.arguments,
+            args_hash=args_hash,
+            risk_class=descriptor.risk_class,
+            idempotency_key=f"{lease.run_id}:{index}:{use.id}",
+            fencing_token=lease.fencing_token,
+        )
+        with self._d.tracer.span(
+            SpanName.TOOL_CALL,
+            tenant_id=ctx.tenant_id,
+            run_id=lease.run_id,
+            attributes={"tool": use.name, "risk_class": descriptor.risk_class.value},
+        ) as span:
+            invocation = await self._d.tools.invoke(ctx, call)
+            set_attributes(span, {"outcome": invocation.result.outcome.value})
+        ok = invocation.result.outcome is ToolOutcome.SUCCESS
+        self._d.audit.append(
+            ctx,
+            action="tool.invoked",
+            payload={
+                "call_id": call.id,
+                "tool": use.name,
+                "args_hash": args_hash,
+                "outcome": invocation.result.outcome.value,
+            },
+            run_id=lease.run_id,
+        )
+        record = ToolRecord(
+            **base,
+            **verdict,
+            status=ToolStatus.SUCCESS if ok else ToolStatus.ERROR,
+            summary=invocation.summary[:MAX_TOOL_SUMMARY],
+            evidence_ids=tuple(e.id for e in invocation.evidence),
+            error_code=invocation.result.error_code,
+        )
+        return record, totals.charge(tool_calls=1)
+
+    def _decide(
+        self, ctx: TenantContext, lease: Lease, task: Task, descriptor: ToolDescriptor
+    ) -> PolicyDecision:
+        given = PolicyInput(
+            tenant_id=ctx.tenant_id,
+            role=task.role,
+            tool_name=descriptor.spec.name,
+            risk_class=descriptor.risk_class,
+            at=self._d.clock.now(),
+        )
+        with self._d.tracer.span(
+            SpanName.POLICY_DECISION,
+            tenant_id=ctx.tenant_id,
+            run_id=lease.run_id,
+            attributes={"tool": descriptor.spec.name},
+        ) as span:
+            decision = self._d.policy.evaluate(given)
+            set_attributes(span, {"decision": decision.decision.value, "rule_id": decision.rule_id})
+        self._d.audit.append(
+            ctx,
+            action="policy.decision",
+            payload=decision.model_dump(mode="json") | {"tool": descriptor.spec.name},
+            run_id=lease.run_id,
+        )
+        return decision
+
+    def _note_approval(self, ctx: TenantContext, lease: Lease, use: ToolUse, group: str) -> None:
+        """Phase 4 persists an ApprovalRequest here; Phase 2 parks the run."""
+        with self._d.tracer.span(
+            SpanName.APPROVAL_WAIT,
+            tenant_id=ctx.tenant_id,
+            run_id=lease.run_id,
+            attributes={"tool": use.name, "approver_group": group},
+        ):
+            self._d.audit.append(
+                ctx,
+                action="approval.required",
+                payload={"tool": use.name, "tool_use_id": use.id, "approver_group": group},
+                run_id=lease.run_id,
+            )
+
+    def _checkpoint(
+        self, ctx: TenantContext, lease: Lease, state: HarnessState, step: StepRecord
+    ) -> None:
+        with self._d.tracer.span(SpanName.CHECKPOINT, tenant_id=ctx.tenant_id, run_id=lease.run_id):
+            usage = RunUsage(
+                steps=state.usage.steps, tokens=state.usage.tokens, cost_usd=state.usage.cost_usd
+            )
+            self._d.executor.save_checkpoint(lease, state.model_dump(mode="json"), usage)
+        self._d.audit.append(
+            ctx,
+            action="run.step",
+            payload={
+                "step": step.index,
+                "tools": [[r.tool_name, r.status.value, r.rule_id] for r in step.tool_results],
+                "tokens": step.input_tokens + step.output_tokens,
+                "final": state.final_answer is not None,
+            },
+            run_id=lease.run_id,
+        )
+
+    def _stop(
+        self,
+        ctx: TenantContext,
+        lease: Lease,
+        state: HarnessState,
+        stop: termination.Termination,
+    ) -> LoopOutcome:
+        if stop.run_state is RunState.CANCELLED:
+            return LoopOutcome(
+                run_id=lease.run_id,
+                state=RunState.CANCELLED,
+                reason="cancelled",
+                steps=len(state.steps),
+            )
+        return self._finish(ctx, lease, state, stop.run_state, stop.detail)
+
+    def _finish(
+        self,
+        ctx: TenantContext,
+        lease: Lease,
+        state: HarnessState,
+        target: RunState,
+        reason: str,
+    ) -> LoopOutcome:
+        run = self._d.executor.finish(lease, target, reason)
+        self._d.audit.append(
+            ctx,
+            action="run.finished",
+            payload={"state": run.state.value, "reason": reason},
+            run_id=lease.run_id,
+        )
+        return LoopOutcome(run_id=run.id, state=run.state, reason=reason, steps=len(state.steps))
+
+
+def _budget_stop(kind: BudgetKind, detail: str) -> termination.Termination:
+    return termination.Termination(
+        reason=termination.StopReason.BUDGET,
+        run_state=RunState.FAILED,
+        detail=detail,
+        budget_kind=kind,
+        escalate=True,
+    )
