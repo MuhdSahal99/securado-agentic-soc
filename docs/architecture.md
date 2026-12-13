@@ -12,7 +12,7 @@ recorded. The build spec is the source of truth; this page tracks what exists.
                  |
         Agentic Gateway  (create / cancel / inspect runs, quotas)      Phase 3
                  |
-          Orchestrator  -> roles: triage, investigation,               Phase 5
+   Intake API -> Orchestrator  -> roles: triage, investigation,       Phase 5
                  |                 verdict validation, communication
               Harness loop  (context, guards, policy, budgets,          Phase 2
                  |           checkpoints, termination)
@@ -81,6 +81,21 @@ recorded. The build spec is the source of truth; this page tracks what exists.
 | `gateways/mcp/server.py`, `dispatch.py` | MCP server: sessions are leased runs, tools via profile allow-list, policy, approvals, Tool Gateway (ADR-0016) |
 | `gateways/mcp/client.py`, `configs/mcp/` | MCP client: allow-listed servers, pinned schemas, external tools as untrusted Tool Gateway tools (ADR-0017) |
 
+## Built in Phase 5 (orchestrator and roles)
+
+| Package | What it gives |
+|---|---|
+| `configs/agents/`, `harness/verification.py` | Four role profiles; delegated tasks end with schema-checked JSON citing only their own evidence (ADR-0018) |
+| `orchestrator/workflow.py`, `conditions.py`, `functions.py`, `configs/workflows/` | Reviewed YAML workflows with load-time graph checks, declarative branches, pure steps (ADR-0019) |
+| `executor/` | Parent runs wait for child runs (WAITING_CHILDREN), children wake the parent (ADR-0020) |
+| `orchestrator/delegation.py`, `reconcile.py` | Child run per node and visit, delegation and cost caps, verdict reconciliation (ADR-0021) |
+| `orchestrator/graph.py`, `actions.py`, `runner.py`, `state.py` | LangGraph routing replayed per lease over memoised results in our checkpoint; parks on children or review; verdict proposal (ADR-0022) |
+| `runtime/worker.py` | Leases runs and sends them to the orchestrator or the harness |
+| `orchestrator/intake.py`, `gateways/agentic/intake_api.py`, `hypotheses/` | Incident intake API, progress view, Hypothesis Engine stub (ADR-0023) |
+| `fixtures/use_cases/`, `tests/use_cases/` | Use cases 1 and 2 end to end, in memory and on Postgres |
+
+See `docs/phase5-summary.md` for how a case flows and the known gaps.
+
 ## Key rules (see CLAUDE.md)
 
 1. The model proposes; only the policy engine allows. Default deny.
@@ -101,4 +116,7 @@ ADR-0007 policy combination and floors, ADR-0008 tool manifests,
 ADR-0009 Tool Gateway checks, ADR-0010 LLM Gateway, ADR-0011 Agentic Gateway,
 ADR-0012 approval and action stores, ADR-0013 approval service,
 ADR-0014 approval enforcement, ADR-0015 approvals API, ADR-0016 MCP server,
-ADR-0017 MCP client allow-list.
+ADR-0017 MCP client allow-list, ADR-0018 roles and verified output,
+ADR-0019 workflow definitions, ADR-0020 parent and child runs,
+ADR-0021 delegation and reconciliation, ADR-0022 orchestrator on LangGraph,
+ADR-0023 incident intake and hypotheses.

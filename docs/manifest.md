@@ -1,6 +1,6 @@
 # File manifest
 
-Every file in the repo with a one-line purpose. **(P3)** marks files added in Phase 3, **(P4)** in Phase 4.
+Every file in the repo with a one-line purpose. **(P3)** marks files added in Phase 3, **(P4)** in Phase 4, **(P5)** in Phase 5.
 
 ## root
 
@@ -19,7 +19,11 @@ Every file in the repo with a one-line purpose. **(P3)** marks files added in Ph
 
 ## configs
 
+- `configs/agents/communication.yaml` **(P5)**: Communication role profile: analyst summary and case note, no execution rights
 - `configs/agents/investigation.yaml`: Investigation role profile (spec section 6). Versioned: bump version on any change
+- `configs/agents/triage.yaml` **(P5)**: Triage role profile: classify, prioritise, build context; never response tools
+- `configs/agents/verdict_validation.yaml` **(P5)**: Verdict Validation role profile: independently challenge a verdict and its citations
+- `configs/hypotheses/seeds.yaml` **(P5)**: Hypothesis Engine stub: reviewed competing hypotheses per alert family (ADR-0023)
 - `configs/llm/models.yaml` **(P3)**: LLM Gateway routing, limits and prices (ADR-0010)
 - `configs/mcp/servers.yaml` **(P4)**: Allow-list of external MCP servers and pinned tool bindings (empty by default)
 - `configs/mock/fixtures.yaml` **(P3)**: Fixture answers for mock read tools, per tenant. Test and local use only
@@ -27,6 +31,8 @@ Every file in the repo with a one-line purpose. **(P3)** marks files added in Ph
 - `configs/tools/enrichment.yaml` **(P3)**: Context and enrichment read tools (CTI, graph and ML start as tools, spec section 7)
 - `configs/tools/evidence.yaml` **(P3)**: Evidence and case read tools. Reviewed manifests only (ADR-0008)
 - `configs/tools/writes.yaml` **(P3)**: Write tools. All idempotent; the policy engine gates each call (configs/policies)
+- `configs/workflows/malware_edr.yaml` **(P5)**: Use case 2 workflow: triage, host investigation and scope in parallel, validate, report
+- `configs/workflows/suspicious_login.yaml` **(P5)**: Use case 1 workflow: triage, compromise vs travel, validation loop, review, report
 
 ## docs
 
@@ -49,11 +55,20 @@ Every file in the repo with a one-line purpose. **(P3)** marks files added in Ph
 - `docs/decisions/ADR-0015-approvals-api.md` **(P4)**: ADR: approvals HTTP API
 - `docs/decisions/ADR-0016-mcp-server.md` **(P4)**: ADR: MCP server over the Tool Gateway
 - `docs/decisions/ADR-0017-mcp-client-allow-list.md` **(P4)**: ADR: MCP client for allow-listed external servers
+- `docs/decisions/ADR-0018-roles-and-verified-output.md` **(P5)**: ADR-0018: role profiles and verified JSON output for delegated tasks
+- `docs/decisions/ADR-0019-workflow-definitions.md` **(P5)**: ADR-0019: workflow definitions in YAML with load-time graph checks
+- `docs/decisions/ADR-0020-parent-child-runs.md` **(P5)**: ADR-0020: parent runs wait for child runs in the executor
+- `docs/decisions/ADR-0021-delegation-and-reconciliation.md` **(P5)**: ADR-0021: delegation limits and verdict reconciliation
+- `docs/decisions/ADR-0022-orchestrator-on-langgraph.md` **(P5)**: ADR-0022: orchestrator on LangGraph, replayed over our executor (no LangGraph checkpointer)
+- `docs/decisions/ADR-0023-incident-intake-and-hypotheses.md` **(P5)**: ADR-0023: incident intake API and the Hypothesis Engine stub
 - `docs/manifest.md` **(P3)**: This file: every file with its purpose
+- `docs/phase5-summary.md` **(P5)**: Phase 5 summary: what was built, how a case flows, how to check it, known gaps
 
 ## fixtures
 
 - `fixtures/incidents/impossible_travel.json`: Sample incident fixture
+- `fixtures/use_cases/impossible_travel.yaml` **(P5)**: Use case 1 fixture: incident, case, expected verdict and scripted model replies per node
+- `fixtures/use_cases/malware_on_host.yaml` **(P5)**: Use case 2 fixture: EDR alert with an injection attempt, expected verdict, scripted replies
 
 ## src
 
@@ -98,6 +113,7 @@ Every file in the repo with a one-line purpose. **(P3)** marks files added in Ph
 - `src/securado/gateways/agentic/api.py` **(P3)**: FastAPI surface of the Agentic Gateway (ADR-0011)
 - `src/securado/gateways/agentic/approvals_api.py` **(P4)**: HTTP routes to list, read and decide approvals
 - `src/securado/gateways/agentic/auth.py` **(P3)**: Caller authentication for the Agentic Gateway
+- `src/securado/gateways/agentic/intake_api.py` **(P5)**: Intake routes: POST /v1/incidents, GET /v1/orchestrations/{id} (ADR-0023)
 - `src/securado/gateways/agentic/service.py` **(P3)**: Agentic Gateway service: run lifecycle on top of the durable executor
 - `src/securado/gateways/llm/__init__.py`: LLM Gateway. Harness code calls the gateway, never an LLMClient directly
 - `src/securado/gateways/llm/client.py`: Provider-agnostic LLM interface: request/response types and LLMClient
@@ -124,11 +140,26 @@ Every file in the repo with a one-line purpose. **(P3)** marks files added in Ph
 - `src/securado/harness/state.py`: Harness execution state: what a checkpoint holds for one run
 - `src/securado/harness/termination.py`: Stop conditions, checked after every step and before every model call
 - `src/securado/harness/tracing.py`: Run tracing on OpenTelemetry, exported over OTLP/HTTP to Langfuse (ADR-0006)
+- `src/securado/harness/verification.py` **(P5)**: Final-answer checks for delegated tasks: role output schema and evidence citations
+- `src/securado/hypotheses/__init__.py` **(P5)**: Hypothesis Engine package
+- `src/securado/hypotheses/engine.py` **(P5)**: HypothesisEngine protocol and the seed-based stub; never reads alert text
+- `src/securado/orchestrator/__init__.py` **(P5)**: Orchestrator package: workflows, delegation, reconciliation, LangGraph rounds
+- `src/securado/orchestrator/actions.py` **(P5)**: What graph nodes call back into: child runs, reviews, llm nodes; memoised per node and visit
+- `src/securado/orchestrator/conditions.py` **(P5)**: Declarative branch conditions over workflow state (no eval)
+- `src/securado/orchestrator/delegation.py` **(P5)**: Agent node to bounded child run (idempotent per node and visit), and reading results back
+- `src/securado/orchestrator/functions.py` **(P5)**: Deterministic workflow steps (pure functions over state)
+- `src/securado/orchestrator/graph.py` **(P5)**: Workflow compiled to a LangGraph graph: fan-out, joins, branches, loops; no checkpointer
+- `src/securado/orchestrator/intake.py` **(P5)**: IntakeService: alert on a RiskPulse case to one orchestrator run; orchestration view
+- `src/securado/orchestrator/reconcile.py` **(P5)**: Reconciliation into one proposed case verdict; delegation and cost limits
+- `src/securado/orchestrator/runner.py` **(P5)**: Orchestrator: plays rounds per lease, parks on children or review, finishes with a verdict
+- `src/securado/orchestrator/state.py` **(P5)**: OrchestratorState: the checkpointed memo of child runs, approvals and llm answers
+- `src/securado/orchestrator/workflow.py` **(P5)**: Workflow and node models, graph checks, loader and catalog
 - `src/securado/riskpulse_client/__init__.py`: RiskPulse domain API client. The anti-corruption layer: RiskPulse field
 - `src/securado/riskpulse_client/interface.py`: RiskPulse client interface, in our own normalized terms
 - `src/securado/riskpulse_client/mock.py`: In-memory RiskPulse mock. Tenant-scoped and idempotent, like the real API
 - `src/securado/runtime/__init__.py` **(P3)**: Composition roots: wire real components behind their interfaces
 - `src/securado/runtime/local.py` **(P3)**: Local stack: the real harness and all three gateways over in-memory stores and mock tools
+- `src/securado/runtime/worker.py` **(P5)**: Worker: leases runs, sends orchestrator runs to the orchestrator and others to the harness
 - `src/securado/tools/__init__.py` **(P3)**: Tool backends package
 - `src/securado/tools/mock/__init__.py` **(P3)**: Mock tool adapters for every manifest in configs/tools (Phase 3 batch 3)
 - `src/securado/tools/mock/fixtures.py` **(P3)**: Fixture data for mock read tools, per tenant (configs/mock/fixtures.yaml)
@@ -189,5 +220,21 @@ Every file in the repo with a one-line purpose. **(P3)** marks files added in Ph
 - `tests/harness/test_policy_properties.py`: Policy property tests (hypothesis)
 - `tests/harness/test_termination.py`: Stop condition tests
 - `tests/harness/test_tracing.py`: Tracing tests
+- `tests/harness/test_verification.py` **(P5)**: Final-answer schema and citation checks
+- `tests/hypotheses/test_engine.py` **(P5)**: Hypothesis Engine stub: seeds by source, tenant checks, bad config
+- `tests/orchestrator/conftest.py` **(P5)**: Orchestrator test fixtures
+- `tests/orchestrator/orchestrator_support.py` **(P5)**: Shared profiles and workflow catalog for orchestrator tests
+- `tests/orchestrator/test_conditions.py` **(P5)**: Branch condition evaluation
+- `tests/orchestrator/test_delegation.py` **(P5)**: Delegation to child runs and reading their verified output
+- `tests/orchestrator/test_graph.py` **(P5)**: LangGraph graph: fan-out, joins, branches, loops, waits, halts, determinism
+- `tests/orchestrator/test_intake.py` **(P5)**: Intake service and HTTP routes: dedupe, case checks, scopes, quota, progress view
+- `tests/orchestrator/test_reconcile.py` **(P5)**: Verdict reconciliation rules
+- `tests/orchestrator/test_runner.py` **(P5)**: Orchestrator rounds on the local stack: waits, reviews, limits, failures, worker
+- `tests/orchestrator/test_workflow.py` **(P5)**: Workflow loading and graph checks
 - `tests/riskpulse/test_mock_riskpulse.py`: Mock RiskPulse tests
 - `tests/test_smoke.py`: Import smoke test
+- `tests/use_cases/test_fixtures.py` **(P5)**: Use-case fixtures are valid, route correctly and have mock tool answers
+- `tests/use_cases/test_use_cases.py` **(P5)**: Use cases 1 and 2 end to end on the in-memory stack
+- `tests/use_cases/test_use_cases_postgres.py` **(P5)**: Use cases 1 and 2 end to end on Postgres stores (integration)
+- `tests/use_cases/use_case_suite.py` **(P5)**: The end-to-end scenario and its checks, shared by both backends
+- `tests/use_cases/use_case_support.py` **(P5)**: Use-case loader and the node-scripted fake model
