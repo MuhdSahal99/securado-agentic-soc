@@ -22,6 +22,7 @@ from securado.contracts.run import RunState
 from securado.contracts.task import Role
 from securado.executor.interface import Checkpoint, DurableExecutor, RunRecord
 from securado.gateways.agentic.service import SCOPE_READ, AgenticQuotas
+from securado.harness import guardrails
 from securado.hypotheses.engine import HypothesisEngine
 from securado.orchestrator.delegation import ChildStatus
 from securado.orchestrator.reconcile import CaseVerdict
@@ -53,6 +54,8 @@ class IntakeView(Contract):
     state: RunState
     hypotheses: int = Field(ge=0)
     created: bool
+    guard_flags: tuple[str, ...] = ()
+    """Guardrail kinds found in the alert text: a signal for the analyst; it stays data."""
 
 
 class ChildView(Contract):
@@ -133,6 +136,14 @@ class IntakeService:
         run = self._d.executor.submit(ctx, task)
         created = run.task_id == task.id
         record = self._d.executor.get(ctx, run.id)
+        flags = guardrails.kinds(guardrails.scan(body.raw_assertion))
+        if created and flags:
+            self._d.audit.append(
+                ctx,
+                action="guardrail.flagged",
+                run_id=run.id,
+                payload={"source": "incident", "incident_id": incident.id, "kinds": list(flags)},
+            )
         if created:
             self._d.audit.append(
                 ctx,
@@ -155,6 +166,7 @@ class IntakeService:
             state=record.run.state,
             hypotheses=len(stored) if isinstance(stored, list) else 0,
             created=created,
+            guard_flags=tuple(flags),
         )
 
     def orchestration(self, ctx: TenantContext, run_id: str) -> OrchestrationView:

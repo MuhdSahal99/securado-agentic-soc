@@ -39,7 +39,7 @@ from securado.gateways.llm.client import StopReason as LLMStop
 from securado.gateways.llm.client import ToolUse
 from securado.gateways.llm.gateway import LLMGateway
 from securado.gateways.tool.interface import ToolDescriptor, ToolGateway
-from securado.harness import termination
+from securado.harness import guardrails, termination
 from securado.harness.approvals import ApprovalService, ProposedAction
 from securado.harness.budgets import (
     BudgetKind,
@@ -62,6 +62,10 @@ from securado.harness.verification import requires_structured_output, verify_out
 
 TOOL_NOT_AVAILABLE = "harness.tool_not_available"
 RISK_CEILING = "harness.role_risk_ceiling"
+SECRET_IN_ARGS = "guardrail.secret_in_args"  # noqa: S105 - a rule id, not a secret
+FLAGGED_RATIONALE = (
+    "[Guardrail: this rationale contains text that looks like instructions from data] "
+)
 MAX_APPROVAL_TEXT = 2000
 MCP_DRIVER_KEY = "driver"
 MCP_DRIVER = "mcp"
@@ -284,16 +288,9 @@ class AgentHarness:
         args_hash = sha256_hex(use.arguments)
         base = {"tool_use_id": use.id, "tool_name": use.name, "args_hash": args_hash}
         descriptor = self._d.tools.describe(ctx, use.name)
-        if descriptor is None or not profile.allows_tool(use.name):
-            denied = ToolRecord(
-                **base, decision=Decision.DENY, rule_id=TOOL_NOT_AVAILABLE, status=ToolStatus.DENIED
-            )
-            return denied, totals
-        if _RISK_ORDER[descriptor.risk_class] > _RISK_ORDER[profile.risk_ceiling]:
-            denied = ToolRecord(
-                **base, decision=Decision.DENY, rule_id=RISK_CEILING, status=ToolStatus.DENIED
-            )
-            return denied, totals
+        refused = self._refuse(ctx, lease, use, descriptor, profile)
+        if refused is not None or descriptor is None:
+            return ToolRecord(**base, **(refused or _UNAVAILABLE)), totals
         decision = self._decide(ctx, lease, task, descriptor)
         verdict = {"decision": decision.decision, "rule_id": decision.rule_id}
         if decision.decision is Decision.DENY:
@@ -324,6 +321,35 @@ class AgentHarness:
             approval_id=None,
         )
         return record, totals.charge(tool_calls=1)
+
+    def _refuse(
+        self,
+        ctx: TenantContext,
+        lease: Lease,
+        use: ToolUse,
+        descriptor: ToolDescriptor | None,
+        profile: RoleProfile,
+    ) -> dict[str, object] | None:
+        """Checks before policy: tool available to the role, risk ceiling, secrets in args."""
+        if descriptor is None or not profile.allows_tool(use.name):
+            return _UNAVAILABLE
+        if _RISK_ORDER[descriptor.risk_class] > _RISK_ORDER[profile.risk_ceiling]:
+            return _denied(RISK_CEILING)
+        if descriptor.risk_class is not RiskClass.READ:
+            leaked = guardrails.secret_kinds(use.arguments)
+            if leaked:
+                self._d.audit.append(
+                    ctx,
+                    action="guardrail.blocked",
+                    payload={
+                        "tool": use.name,
+                        "args_hash": sha256_hex(use.arguments),
+                        "kinds": list(leaked),
+                    },
+                    run_id=lease.run_id,
+                )
+                return _denied(SECRET_IN_ARGS)
+        return None
 
     async def _invoke(
         self,
@@ -360,6 +386,14 @@ class AgentHarness:
             invocation = await self._d.tools.invoke(ctx, call)
             set_attributes(span, {"outcome": invocation.result.outcome.value})
         ok = invocation.result.outcome is ToolOutcome.SUCCESS
+        flags = guardrails.kinds(guardrails.scan(invocation.summary)) if ok else []
+        if flags:
+            self._d.audit.append(
+                ctx,
+                action="guardrail.flagged",
+                payload={"call_id": call.id, "tool": use.name, "kinds": list(flags)},
+                run_id=lease.run_id,
+            )
         self._d.audit.append(
             ctx,
             action="tool.invoked",
@@ -379,6 +413,7 @@ class AgentHarness:
                 "evidence_ids": tuple(e.id for e in invocation.evidence),
                 "error_code": invocation.result.error_code,
                 "approval_id": approval_id,
+                "guard_flags": tuple(flags),
             }
         )
 
@@ -428,7 +463,7 @@ class AgentHarness:
             risk_class=descriptor.risk_class,
             idempotency_key=f"{lease.run_id}:{use.name}:{args_hash}",
             summary=f"{use.name} {canonical_json(use.arguments)}"[:MAX_APPROVAL_TEXT],
-            rationale=rationale.strip()[:MAX_APPROVAL_TEXT] or "(no rationale given)",
+            rationale=_approval_rationale(rationale),
         )
         with self._d.tracer.span(
             SpanName.APPROVAL_WAIT,
@@ -553,6 +588,20 @@ class AgentHarness:
             run_id=lease.run_id,
         )
         return LoopOutcome(run_id=run.id, state=run.state, reason=reason, steps=len(state.steps))
+
+
+def _denied(rule_id: str) -> dict[str, object]:
+    return {"decision": Decision.DENY, "rule_id": rule_id, "status": ToolStatus.DENIED}
+
+
+_UNAVAILABLE = _denied(TOOL_NOT_AVAILABLE)
+
+
+def _approval_rationale(text: str) -> str:
+    """The model's rationale for approvers, with a warning if it looks injected."""
+    clean, flags = guardrails.sanitize(text.strip())
+    prefix = FLAGGED_RATIONALE if flags else ""
+    return (prefix + clean)[:MAX_APPROVAL_TEXT] or "(no rationale given)"
 
 
 def _budget_stop(kind: BudgetKind, detail: str) -> termination.Termination:
