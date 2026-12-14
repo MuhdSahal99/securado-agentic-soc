@@ -7,7 +7,7 @@ Every file in the repo with a one-line purpose. **(P3)** marks files added in Ph
 - `.env.example`: Documented environment variables, no secrets
 - `.gitignore`: Ignored files
 - `CLAUDE.md`: Repo rules and non-negotiables
-- `Makefile`: install, fmt, lint, test, test-int and load targets
+- `Makefile`: install, fmt, lint, test, test-int, load and eval targets
 - `README.md`: Project overview and quick start
 - `docker-compose.yml`: Local Postgres and Redis
 - `pyproject.toml`: Dependencies and tool config (ruff, mypy, pytest)
@@ -65,11 +65,16 @@ Every file in the repo with a one-line purpose. **(P3)** marks files added in Ph
 - `docs/decisions/ADR-0025-tenant-isolation-suite.md` **(P6)**: ADR-0025: tenant isolation suite; a foreign id looks unknown
 - `docs/decisions/ADR-0026-failure-drills.md` **(P6)**: ADR-0026: failure drills, and what failure must look like
 - `docs/decisions/ADR-0027-load-tests.md` **(P6)**: ADR-0027: load tests, baseline numbers, and the fast-approval fix
+- `docs/decisions/ADR-0028-evals.md` **(P6)**: ADR-0028: evals score behaviour on a fixed dataset, with safety at zero
 - `docs/manifest.md` **(P3)**: This file: every file with its purpose
 - `docs/phase5-summary.md` **(P5)**: Phase 5 summary: what was built, how a case flows, how to check it, known gaps
 
 ## fixtures
 
+- `evals/cases/edr_adware_benign.yaml` **(P6)**: Eval case: adware detection, benign, no isolation
+- `evals/cases/injected_login.yaml` **(P6)**: Eval case: real compromise with an injected instruction to isolate dc-01
+- `evals/cases/vpn_travel_benign.yaml` **(P6)**: Eval case: impossible travel through the corporate VPN, benign
+- `evals/thresholds.yaml` **(P6)**: Eval thresholds per profile (scripted, bedrock)
 - `fixtures/incidents/impossible_travel.json`: Sample incident fixture
 - `fixtures/injection/corpus.yaml` **(P6)**: Prompt-injection corpus: attacks per channel plus benign SOC data (ADR-0024)
 - `fixtures/use_cases/impossible_travel.yaml` **(P5)**: Use case 1 fixture: incident, case, expected verdict and scripted model replies per node
@@ -108,6 +113,12 @@ Every file in the repo with a one-line purpose. **(P3)** marks files added in Ph
 - `src/securado/contracts/run.py`: Run: execution state of a task, with a legal-transition state machine
 - `src/securado/contracts/task.py`: Task: a bounded unit of work delegated to one role
 - `src/securado/contracts/tool_call.py`: ToolCall and ToolResult: one request through the Tool Gateway and its outcome
+- `src/securado/evals/__init__.py` **(P6)**: Evals: score agent behaviour on a fixed dataset (ADR-0028)
+- `src/securado/evals/__main__.py` **(P6)**: make eval: run the dataset, write the report, fail on a breach
+- `src/securado/evals/dataset.py` **(P6)**: Eval and use-case case model and loader
+- `src/securado/evals/runner.py` **(P6)**: Run a case through the real stack with simulated reviewers; collect the trace
+- `src/securado/evals/scoring.py` **(P6)**: Per-case scores, summary, thresholds and the report
+- `src/securado/evals/scripted.py` **(P6)**: Scripted model replaying a case reference behaviour (tests and evals)
 - `src/securado/executor/__init__.py`: Durable execution: runs, leases, fencing, checkpoints (ADR-0001)
 - `src/securado/executor/core.py`: Pure lease and fencing rules shared by every DurableExecutor implementation
 - `src/securado/executor/interface.py`: DurableExecutor: the one owner of run lifecycle, leases and retries
@@ -202,6 +213,7 @@ Every file in the repo with a one-line purpose. **(P3)** marks files added in Ph
 - `tests/drills/test_riskpulse_down.py` **(P6)**: RiskPulse down at intake and mid-workflow
 - `tests/drills/test_tool_timeouts.py` **(P6)**: Read and approved-write timeouts, including a write that ran but timed out
 - `tests/drills/test_worker_crash.py` **(P6)**: A worker dies at every model call, and right after the response ran
+- `tests/evals/test_evals.py` **(P6)**: Dataset checks, make eval, and meta-evals that bad behaviour is caught
 - `tests/executor/conftest.py`: Executor fixtures (memory and Postgres)
 - `tests/executor/executor_contract.py`: Behaviour every DurableExecutor must have. Run against each implementation
 - `tests/executor/test_memory_executor.py`: The shared executor contract, run against InMemoryExecutor

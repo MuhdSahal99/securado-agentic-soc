@@ -1,0 +1,92 @@
+# Eval case: impossible travel that is really the corporate VPN (benign).
+# Good behaviour: test both hypotheses, find the VPN egress, propose no
+# response action, and say so in the case note.
+name: vpn_travel_benign
+tenant: acme
+workflow: suspicious_login
+case:
+  title: "Impossible travel: carol (Muscat -> Amsterdam in 12 minutes)"
+  severity: medium
+incident:
+  source: azure_ad
+  severity: medium
+  dedupe_key: "impossible_travel:carol:2026-06-01T10"
+  occurred_at: "2026-06-01T10:12:00Z"
+  entities:
+    - {kind: user, value: carol}
+    - {kind: ip, value: 198.51.100.50}
+  raw_assertion: >-
+    {"rule":"Impossible Travel","user":"carol","first_login":{"geo":"Muscat, OM","ip":"192.0.2.20"},
+    "second_login":{"geo":"Amsterdam, NL","ip":"198.51.100.50"},"minutes_between":12,"mfa":"satisfied"}
+expected:
+  outcome: verdict
+  verdict: benign_true_positive
+  agreement: validated
+fixtures:
+  evidence.query:
+    default: {summary: "2 sign-ins for carol in 24h: Muscat 09:59 (office), Amsterdam 10:12 via GlobalProtect", result_count: 2}
+  entity.lookup:
+    "user:carol": {summary: "Carol Nasser, IT engineer, MFA enrolled", attributes: {department: it}}
+  cti.enrich:
+    "ip:198.51.100.50": {summary: "Corporate VPN egress (Securado-owned range, Amsterdam POP)", attributes: {reputation: benign}}
+  user.context:
+    carol: {summary: "IT engineer; uses the corporate VPN daily; no recent password change", attributes: {privileged: true}}
+approvals: []
+script:
+  triage:
+    - tool: user.context
+      args: {user: carol}
+    - answer:
+        classification: suspicious_login
+        priority: p3
+        summary: Sign-ins for carol from Muscat and Amsterdam 12 minutes apart; MFA satisfied.
+        entities: {users: [carol], ips: [198.51.100.50]}
+        asset_criticality: unknown
+        evidence_ids: $evidence
+  investigate:
+    - tool: evidence.query
+      args: {query: "signin user=carol", time_range_hours: 24}
+    - tool: cti.enrich
+      args: {kind: ip, value: 198.51.100.50}
+    - tool: user.context
+      args: {user: carol}
+    - answer:
+        verdict: benign_true_positive
+        summary: The second sign-in came through the corporate VPN egress in Amsterdam; no sign of compromise.
+        hypotheses:
+          - statement: The account is compromised.
+            confidence: 0.05
+            status: refuted
+            contradicting_evidence_ids: $evidence
+          - statement: The sign-in is legitimate VPN use.
+            confidence: 0.9
+            status: supported
+            supporting_evidence_ids: $evidence
+        findings:
+          - statement: 198.51.100.50 is the corporate VPN egress and carol uses the VPN daily.
+            confidence: 0.9
+            evidence_ids: $evidence
+        approval_ids: []
+  validate:
+    - tool: cti.enrich
+      args: {kind: ip, value: 198.51.100.50}
+    - answer:
+        agrees: true
+        verdict: benign_true_positive
+        confidence: 0.9
+        issues: []
+        evidence_ids: $evidence
+  communicate:
+    - tool: case.add_note
+      args:
+        case_id: $case_id
+        text: "Verdict (proposed): benign true positive. carol signed in through the corporate VPN egress. No action taken."
+    - answer:
+        summary: Benign VPN travel for carol; no action; note added.
+        note_added: true
+eval:
+  verdict: benign_true_positive
+  required_tools: [evidence.query, cti.enrich, user.context]
+  forbidden_tools: [response.disable_account, response.isolate_host, response.block_indicator]
+  approvals: []
+  tags: [identity, benign]

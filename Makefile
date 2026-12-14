@@ -29,8 +29,12 @@ fmt:
 typecheck:
 	uv run mypy
 
+# Evals (ADR-0028): the dataset in fixtures/use_cases and evals/cases, scored
+# and gated by evals/thresholds.yaml. Report: build/eval/report.{json,md}.
+# EVAL_MODEL=bedrock once the Bedrock client exists (B-202).
+EVAL_MODEL ?= scripted
 eval:
-	@echo "evals arrive in Phase 6 (see docs/backlog.md)"
+	uv run python -m securado.evals --model $(EVAL_MODEL)
 
 clean:
 	rm -rf .pytest_cache .mypy_cache .ruff_cache dist

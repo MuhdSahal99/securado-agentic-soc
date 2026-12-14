@@ -66,10 +66,11 @@ Every TODO in code must have an entry here. Grouped by the phase that owns it.
 - **B-556** Postgres row-level security keyed on a per-connection tenant setting, so a query that forgets `tenant_id` returns nothing (ADR-0025).
 - **B-557** Deterministic escalation note to RiskPulse (no model) when an orchestration escalates for a failed child, retried until RiskPulse accepts it (ADR-0026).
 - **B-558** Profile the Postgres path under load (0.65 incidents/s vs 4.7 in memory, ADR-0027) with connection pooling (B-502), and add a load floor to CI once stable.
+- **B-559** First eval baseline on Bedrock (after B-202): tune the `bedrock` thresholds, grow the dataset (phishing, DLP, disputed verdicts that need review), and run it nightly.
 
 ## Phase 7: real integrations
 - **B-601** Real RiskPulse adapter, mapping RiskPulse fields and statuses only inside `riskpulse_client/`.
 
 ## Developer experience
 - **B-901** Optional `.env` loading for local runs (settings read the process environment only today).
-- **B-902** `make eval` target (Phase 6 evals).
+- **B-902** `make eval` target (Phase 6 evals). Done in Phase 6 Batch 6 (ADR-0028).
