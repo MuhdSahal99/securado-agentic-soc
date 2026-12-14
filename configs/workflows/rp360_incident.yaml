@@ -1,0 +1,95 @@
+# RP360 incidents end to end (Phase 7 Batch 5, ADR-0033): the agents do the
+# analyst's work in RP360 from claim to report. A human approves the signed
+# verdict (ADR-0032) and reviews the report; no agent publishes it.
+name: rp360_incident
+version: 1.0.0
+description: Claim and triage in RP360, investigate, validate independently, propose the verdict, draft the report.
+match:
+  sources: [rp360]
+start: intake
+max_delegations: 8
+max_cost_usd: "8.00"
+nodes:
+  - id: intake
+    kind: step
+    function: intake
+    next: triage
+
+  - id: triage
+    kind: agent
+    role: triage
+    objective: >-
+      Triage this RP360 incident. Claim it and start work on it in RP360, then
+      classify it, set a priority and build context for its users, hosts and
+      observables with the RP360 read tools. Correct the RP360 severity only
+      with a reason. Add your triage summary as an RP360 incident note.
+    inputs: {incident: incident, case: case, hypotheses: hypotheses}
+    next: investigate
+
+  - id: investigate
+    kind: agent
+    role: investigation
+    max_visits: 2
+    objective: >-
+      Investigate this RP360 incident. Test the hypotheses against RP360
+      evidence: the brief, observables, timeline, related incidents, pivots and
+      what the SOC already knows about each observable. Record a verdict on the
+      observables you checked and add your findings as RP360 notes that cite
+      evidence. Propose an escalation or a response action only if the evidence
+      shows a real compromise; a human approves those.
+    inputs: {incident: incident, case: case, hypotheses: hypotheses, triage: triage, challenge: validate}
+    next: validate
+
+  - id: validate
+    kind: agent
+    role: verdict_validation
+    max_visits: 2
+    objective: Independently challenge the investigation's verdict and citations using RP360 evidence.
+    inputs: {incident: incident, case: case, investigation: investigate}
+    next: decide
+
+  - id: decide
+    kind: branch
+    max_visits: 2
+    cases:
+      - when: {path: validate.agrees, op: eq, value: true}
+        goto: verdict
+      - when: {path: visits.investigate, op: lt, value: 2}
+        goto: investigate
+    default: review
+
+  - id: review
+    kind: approval
+    summary: Investigation and validation disagree. Confirm the investigation's verdict before it is proposed in RP360.
+    group: soc-l2
+    rejected: escalate
+    next: verdict
+
+  - id: verdict
+    kind: agent
+    role: verdict
+    objective: >-
+      Record triage complete in RP360 and propose the signed verdict that matches
+      the agreed investigation, with attribution and a reason citing evidence. A
+      SOC L2 approver signs it off.
+    inputs: {incident: incident, case: case, triage: triage, investigation: investigate, validation: validate}
+    next: communicate
+
+  - id: communicate
+    kind: agent
+    role: communication
+    objective: >-
+      Draft the RP360 incident report (summary, analysis, recommendations) with
+      the verdict and the evidence behind it, and submit it for human review once
+      it validates. The incident is resolved once the verdict is signed, so RP360
+      takes no more notes: everything goes in the report.
+    inputs: {incident: incident, case: case, investigation: investigate, validation: validate, verdict: verdict}
+    next: done
+
+  - id: done
+    kind: end
+    outcome: verdict
+
+  - id: escalate
+    kind: end
+    outcome: escalate

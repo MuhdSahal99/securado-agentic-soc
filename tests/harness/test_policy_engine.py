@@ -31,7 +31,26 @@ TOOLS = (
     "response.isolate_host",
     "response.disable_account",
     "notify.send",
+    "rp360.incident.note",
+    "rp360.incident.claim",
+    "rp360.incident.triage_complete",
+    "rp360.incident.verdict",
+    "rp360.observable.verdict",
+    "rp360.report.draft",
+    "rp360.response.request",
+    "rp360.escalation.open",
 )
+RP360_LOW_WRITE = {
+    Role.TRIAGE: {"rp360.incident.claim", "rp360.incident.start", "rp360.incident.severity"},
+    Role.INVESTIGATION: {
+        "rp360.observable.verdict",
+        "rp360.incident.hold",
+        "rp360.incident.release_hold",
+        "rp360.incident.severity",
+    },
+    Role.VERDICT: {"rp360.incident.triage_complete", "rp360.incident.release_hold"},
+    Role.COMMUNICATION: {"rp360.report.draft", "rp360.report.submit"},
+}
 HIGH = {RiskClass.HIGH_WRITE, RiskClass.DESTRUCTIVE}
 
 
@@ -50,7 +69,8 @@ def make_input(**overrides):
 
 def oracle(role, tool, risk, crit, conf):  # noqa: PLR0911
     """The default policy written out by hand from spec section 9."""
-    if role is Role.TRIAGE and tool.startswith("response."):
+    triage_blocked = ("response.", "rp360.response.", "rp360.escalation.")
+    if role is Role.TRIAGE and tool.startswith(triage_blocked):
         return (Decision.DENY, None, 0)
     if role is Role.COMMUNICATION and risk in HIGH:
         return (Decision.DENY, None, 0)
@@ -59,7 +79,9 @@ def oracle(role, tool, risk, crit, conf):  # noqa: PLR0911
         return (Decision.REQUIRE_APPROVAL, "soc-l3", 2 if two else 1)
     if risk is RiskClass.HIGH_WRITE:
         return (Decision.REQUIRE_APPROVAL, "soc-l2", 1)
-    if risk is RiskClass.READ or tool == "case.add_note":
+    if risk is RiskClass.READ or tool in {"case.add_note", "rp360.incident.note"}:
+        return (Decision.ALLOW, None, 0)
+    if tool in RP360_LOW_WRITE.get(role, set()):
         return (Decision.ALLOW, None, 0)
     finder = role in {Role.INVESTIGATION, Role.VERDICT_VALIDATION}
     if tool == "case.propose_finding" and finder and conf is not None and conf >= 0.5:
@@ -80,9 +102,9 @@ def test_default_policy_exhaustive():
         assert (got.decision, got.approver_group, got.required_approvals) == oracle(
             role, tool, risk, crit, conf
         ), (role, tool, risk, crit, conf, got)
-        assert got.policy_version == "2026-12-12.1"
+        assert got.policy_version == "2026-12-14.1"
         checked += 1
-    assert checked == len(Role) * 7 * 4 * 5 * 4
+    assert checked == len(Role) * len(TOOLS) * 4 * 5 * 4
 
 
 def test_decision_names_matched_rule():

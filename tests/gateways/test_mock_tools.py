@@ -20,6 +20,9 @@ EVD = "evd_01HZZZZZZZZZZZZZZZZZZZZZZZ"
 ACT = "act_01HZZZZZZZZZZZZZZZZZZZZZZZ"
 COMMS_ONLY = {"ticket.create", "notify.send"}
 
+# rp360.* tools run against RP360 (tests/tools/test_rp360_tools.py), not mocks.
+MOCK_NAMES = [n for n in REGISTRY.names() if not n.startswith("rp360.")]
+
 
 class MockWorld:
     def __init__(self):
@@ -82,12 +85,10 @@ def call_args(world, name):
 
 
 def test_every_manifest_has_a_mock(world):
-    assert sorted(n for n in REGISTRY.names() if world.rig.gateway.describe(CTX, n)) == list(
-        REGISTRY.names()
-    )
+    assert sorted(n for n in REGISTRY.names() if world.rig.gateway.describe(CTX, n)) == MOCK_NAMES
 
 
-@pytest.mark.parametrize("name", REGISTRY.names())
+@pytest.mark.parametrize("name", MOCK_NAMES)
 def test_every_tool_succeeds_and_matches_output_schema(name):
     world = MockWorld().build(Role.COMMUNICATION if name in COMMS_ONLY else Role.INVESTIGATION)
     args = call_args(world, name)

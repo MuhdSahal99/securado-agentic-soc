@@ -1,0 +1,64 @@
+# Replay of closed RP360 incidents (Phase 7 Batch 6, ADR-0034). Read-only:
+# the stack offers RP360 read tools only. The proposed verdict is scored
+# against how the analyst closed the incident; the agents never see that.
+name: rp360_replay
+version: 1.0.0
+description: Read-only triage, investigation and validation of a closed RP360 incident, for scoring.
+match:
+  sources: [rp360_replay]
+start: intake
+max_delegations: 6
+max_cost_usd: "6.00"
+nodes:
+  - id: intake
+    kind: step
+    function: intake
+    next: triage
+
+  - id: triage
+    kind: agent
+    role: triage
+    objective: >-
+      Triage this RP360 incident from its evidence. This is a read-only review:
+      classify it, set a priority and build context for its users, hosts and
+      observables with the RP360 read tools.
+    inputs: {incident: incident, case: case, hypotheses: hypotheses}
+    next: investigate
+
+  - id: investigate
+    kind: agent
+    role: investigation
+    max_visits: 2
+    objective: >-
+      Investigate this RP360 incident in a read-only review. Test the hypotheses
+      against RP360 evidence: the brief, observables, timeline, related
+      incidents, pivots and what the SOC already knows about each observable.
+      Give your verdict with findings that cite evidence.
+    inputs: {incident: incident, case: case, hypotheses: hypotheses, triage: triage, challenge: validate}
+    next: validate
+
+  - id: validate
+    kind: agent
+    role: verdict_validation
+    max_visits: 2
+    objective: Independently challenge the investigation's verdict and citations using RP360 evidence.
+    inputs: {incident: incident, case: case, investigation: investigate}
+    next: decide
+
+  - id: decide
+    kind: branch
+    max_visits: 2
+    cases:
+      - when: {path: validate.agrees, op: eq, value: true}
+        goto: done
+      - when: {path: visits.investigate, op: lt, value: 2}
+        goto: investigate
+    default: disputed
+
+  - id: done
+    kind: end
+    outcome: verdict
+
+  - id: disputed
+    kind: end
+    outcome: escalate

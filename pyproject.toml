@@ -6,6 +6,7 @@ requires-python = ">=3.12,<3.13"
 readme = "README.md"
 dependencies = [
   "fastapi>=0.115,<1",
+  "httpx2>=2.18.1",
   "jsonschema>=4.23,<5",
   "langgraph>=1.0,<2",
   "mcp>=1.20,<2",
@@ -34,7 +35,6 @@ dev = [
   "mypy>=1.11",
   "types-pyyaml>=6.0",
   "types-jsonschema>=4.23",
-  "httpx2>=2.18.1",
 ]
 
 [build-system]

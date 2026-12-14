@@ -1,6 +1,6 @@
 # Triage role profile (spec section 7). Versioned: bump version on any change.
 role: triage
-version: "0.1.0"
+version: "0.2.0"
 model_tier: fast
 risk_ceiling: low_write     # reads and case notes only; never response actions
 system_prompt: |
@@ -18,7 +18,22 @@ allowed_tools:
   - asset.context
   - user.context
   - case.add_note
-scopes: [case:read, case:write, evidence:read, enrichment:read]
+  - rp360.incident.get
+  - rp360.incident.brief
+  - rp360.incident.observables
+  - rp360.incident.timeline
+  - rp360.incident.related
+  - rp360.incident.events
+  - rp360.entity.search
+  - rp360.entity.context
+  - rp360.knowledge.observable
+  - rp360.reference
+  - rp360.search
+  - rp360.incident.note
+  - rp360.incident.claim
+  - rp360.incident.start
+  - rp360.incident.severity
+scopes: [case:read, case:write, evidence:read, enrichment:read, rp360:read, rp360:write]
 budget:
   max_steps: 8
   max_tokens: 60000

@@ -3,7 +3,7 @@
 # Floors enforced in code, whatever this file says:
 #   - high_write and destructive are never auto-allowed
 #   - destructive on critical or unknown assets needs two approvers
-version: "2026-12-12.1"
+version: "2026-12-14.1"
 rules:
   - id: read.auto-allow
     description: Read tools are allowed for every role.
@@ -27,12 +27,55 @@ rules:
       risk_classes: [low_write]
       min_confidence: 0.5
 
+  - id: rp360-note.auto-allow
+    description: Any role may add an RP360 incident note (ADR-0032).
+    effect: allow
+    match:
+      tools: [rp360.incident.note]
+      risk_classes: [low_write]
+
+  - id: rp360-triage.auto-allow
+    description: Triage claims and starts the incident and may correct its severity.
+    effect: allow
+    match:
+      roles: [triage]
+      tools: [rp360.incident.claim, rp360.incident.start, rp360.incident.severity]
+      risk_classes: [low_write]
+
+  - id: rp360-investigation.auto-allow
+    description: Investigation records observable verdicts, holds, and severity changes.
+    effect: allow
+    match:
+      roles: [investigation]
+      tools:
+        - rp360.observable.verdict
+        - rp360.incident.hold
+        - rp360.incident.release_hold
+        - rp360.incident.severity
+      risk_classes: [low_write]
+
+  - id: rp360-verdict.triage-complete
+    description: The verdict role records triage complete. Signing the verdict itself needs approval.
+    effect: allow
+    match:
+      roles: [verdict]
+      tools: [rp360.incident.triage_complete, rp360.incident.release_hold]
+      risk_classes: [low_write]
+
+  - id: rp360-report.auto-allow
+    description: Communication drafts and submits the report for human review. It never publishes or sends.
+    effect: allow
+    match:
+      roles: [communication]
+      tools: [rp360.report.draft, rp360.report.submit]
+      risk_classes: [low_write]
+
   - id: triage.no-response
     description: Triage never touches response actions.
     effect: deny
     match:
       roles: [triage]
-      tools: ["response.*"]
+      tools: ["response.*", "rp360.response.*", "rp360.escalation.*"]
 
   - id: communication.no-execution
     description: Communication drafts only; it has no execution rights.

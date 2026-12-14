@@ -68,9 +68,17 @@ def test_in_region_model_has_no_geo_prefix():
     assert Settings(**US_EAST).allowed_geo_prefix is None
 
 
-def test_riskpulse_real_needs_url_and_token():
+def test_riskpulse_real_needs_url():
     with pytest.raises(ValidationError, match="riskpulse"):
         Settings(riskpulse_mode="real")
+    with pytest.raises(ValidationError, match="riskpulse"):
+        Settings(riskpulse_mode="real", riskpulse_base_url="ftp://rp360")
+
+
+def test_rp360_standalone_needs_no_token():
+    s = Settings(riskpulse_mode="real", riskpulse_base_url="http://127.0.0.1:8080/rp360/api/v1")
+    assert s.riskpulse_token is None
+    assert s.rp360_pipeline_id == "securado"
 
 
 def test_prod_rejects_fake_llm():

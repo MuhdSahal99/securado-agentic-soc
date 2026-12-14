@@ -1,0 +1,115 @@
+# RP360 end to end (Phase 7 Batch 5, ADR-0033), against the fake RP360.
+# The analyst closed this one in XSOAR as a SOC false positive; the agents
+# never see that, and RP360's comparison scores their verdict against it.
+name: rp360_scanner_false_positive
+tenant: acme
+workflow: rp360_incident
+case:
+  title: "Port scan from 10.20.0.15"
+  severity: medium
+incident:
+  title: "Port scan from 10.20.0.15"
+  severity: Medium
+  rule_name: "Horizontal port scan"
+  description: "10.20.0.15 connected to 312 hosts on 22/445/3389 within 4 minutes."
+  category: network
+  source_close_code: false_positive
+  source_close_attribution: soc
+  observables:
+    - {kind: ip, value: 10.20.0.15, count: 312}
+    - {kind: host, value: vuln-scan-01, count: 1}
+expected:
+  outcome: verdict
+  verdict: false_positive
+  agreement: validated
+  rp360_code: false_positive
+  comparison: match
+approvals:
+  - {tool: rp360.incident.verdict, group: soc-l2, required: 1}
+script:
+  triage:
+    - tool: rp360.incident.claim
+      args: {incident_id: $case_id}
+    - tool: rp360.incident.start
+      args: {incident_id: $case_id}
+    - tool: rp360.incident.get
+      args: {incident_id: $case_id}
+    - tool: rp360.incident.observables
+      args: {incident_id: $case_id}
+    - tool: rp360.incident.note
+      args:
+        incident_id: $case_id
+        text: "Triage: horizontal scan from 10.20.0.15 (vuln-scan-01). Priority p3 pending investigation."
+    - answer:
+        classification: other
+        priority: p3
+        summary: Horizontal port scan from internal host vuln-scan-01.
+        entities: {ips: [10.20.0.15], hosts: [vuln-scan-01]}
+        asset_criticality: unknown
+        evidence_ids: $evidence
+  investigate:
+    - tool: rp360.incident.brief
+      args: {incident_id: $case_id}
+    - tool: rp360.knowledge.observable
+      args: {query: 10.20.0.15}
+    - tool: rp360.observable.verdict
+      args: {incident_id: $case_id, kind: ip, value: 10.20.0.15, verdict: benign, ioc: false, note: "Internal vulnerability scanner."}
+    - tool: rp360.incident.note
+      args:
+        incident_id: $case_id
+        text: "Finding: 10.20.0.15 is the internal vulnerability scanner vuln-scan-01; no follow-on activity."
+    - answer:
+        verdict: false_positive
+        summary: The scan source is the internal vulnerability scanner; no follow-on activity.
+        hypotheses:
+          - statement: The scan is the scheduled internal vulnerability scan.
+            confidence: 0.85
+            status: supported
+            supporting_evidence_ids: $evidence
+        findings:
+          - statement: 10.20.0.15 is vuln-scan-01, the internal scanner.
+            confidence: 0.85
+            evidence_ids: $evidence
+  validate:
+    - tool: rp360.incident.timeline
+      args: {incident_id: $case_id}
+    - answer:
+        agrees: true
+        verdict: false_positive
+        confidence: 0.8
+        issues: []
+        evidence_ids: $evidence
+  verdict:
+    - tool: rp360.incident.get
+      args: {incident_id: $case_id}
+    - tool: rp360.incident.triage_complete
+      args: {incident_id: $case_id, decision: "Internal scanner activity, benign.", severity_confirmed: true}
+    - tool: rp360.incident.verdict
+      args:
+        incident_id: $case_id
+        code: false_positive
+        attribution: soc
+        systemic_fp: false
+        reason: "Scan source is the internal vulnerability scanner vuln-scan-01; no follow-on activity."
+    - answer:
+        code: false_positive
+        attribution: soc
+        reason: "Scan source is the internal vulnerability scanner vuln-scan-01; no follow-on activity."
+        triage_recorded: true
+        verdict_requested: true
+        approval_ids: $approvals
+        evidence_ids: $evidence
+  communicate:
+    - tool: rp360.report.draft
+      args:
+        incident_id: $case_id
+        summary: "Port scan from the internal vulnerability scanner; false positive."
+        analysis: "10.20.0.15 is vuln-scan-01. No follow-on activity in the timeline."
+        recommendations: "No action. Consider an allow-list entry for the scanner."
+    - tool: rp360.report.submit
+      args: {report_id: rpt-1}
+    - answer:
+        summary: Internal scanner false positive; verdict signed after approval; report submitted for review.
+        note_added: false
+        report_id: rpt-1
+        report_submitted: true

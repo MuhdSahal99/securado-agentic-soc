@@ -1,0 +1,52 @@
+# Replay of a closed RP360 incident (Phase 7 Batch 6, ADR-0034), read-only.
+# Scripted replies stand in for the model; the label is never shown to it.
+name: rp360_replay_scanner
+tenant: acme
+workflow: rp360_replay
+case:
+  title: "Port scan from 10.20.0.15"
+  severity: medium
+incident:
+  title: "Port scan from 10.20.0.15"
+  severity: Medium
+  state: resolved
+  rule_name: "Horizontal port scan"
+  description: "10.20.0.15 connected to 312 hosts on 22/445/3389 within 4 minutes."
+  source_close_code: false_positive
+  source_close_attribution: soc
+  observables:
+    - {kind: ip, value: 10.20.0.15, count: 312}
+expected:
+  outcome: verdict
+  verdict: false_positive
+  agreement: validated
+script:
+  triage:
+    - tool: rp360.incident.get
+      args: {incident_id: $case_id}
+    - answer:
+        classification: other
+        priority: p3
+        summary: Horizontal port scan from an internal host.
+        entities: {ips: [10.20.0.15]}
+        evidence_ids: $evidence
+  investigate:
+    - tool: rp360.incident.brief
+      args: {incident_id: $case_id}
+    - answer:
+        verdict: false_positive
+        summary: The scan source is the internal vulnerability scanner.
+        hypotheses: []
+        findings:
+          - statement: 10.20.0.15 is the internal scanner.
+            confidence: 0.8
+            evidence_ids: $evidence
+  validate:
+    - tool: rp360.incident.timeline
+      args: {incident_id: $case_id}
+    - answer:
+        agrees: true
+        verdict: false_positive
+        confidence: 0.8
+        issues: []
+        evidence_ids: $evidence

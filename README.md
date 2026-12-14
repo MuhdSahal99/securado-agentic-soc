@@ -32,6 +32,33 @@ make eval EVAL_MODEL=bedrock             # first baseline on the real model
 
 The AWS account needs model access for Claude Sonnet 5.5 in Bedrock.
 
+## Agents on RP360 (Phase 7)
+The agents work RP360 incidents end to end: claim and triage, investigate,
+validate, propose the verdict, and draft and submit the report (ADR-0031 to
+ADR-0034). A SOC L2 person approves every verdict before it is signed, and
+every escalation or response action. Run it on the machine where RP360 runs:
+
+```bash
+# 1. In RP360, turn on the flags the agents need (once):
+B=http://127.0.0.1:8080/rp360/api/v1
+for f in soc.commands soc.assign_others soc.reports; do
+  curl -s -X PUT $B/admin/flags/$f -H 'Content-Type: application/json' \
+    -d '{"scope_kind":"global","scope_value":"","enabled":true,"reason":"agent layer"}'
+done
+# 2. In .env, next to the Bedrock settings above:
+SECURADO_RISKPULSE_MODE=real
+SECURADO_RISKPULSE_BASE_URL=http://127.0.0.1:8080/rp360/api/v1
+# 3. Score the agents first on closed incidents, read-only:
+make rp360-replay RP360_ARGS="--limit 20"      # build/rp360-replay/report.json
+# 4. Then work open incidents; you approve or reject each verdict at the prompt:
+make rp360-run RP360_ARGS='--limit 3 --approver "Your Name"'
+```
+
+`rp360-replay` never writes to RP360: only read tools are offered. Its score
+compares the agents' verdict with how the analyst closed each incident; that
+label is never shown to an agent. State is kept in memory, so a run still
+waiting for an approval when the command ends is not resumed.
+
 ## Layout
 See `docs/architecture.md`. Decisions live in `docs/decisions/`,
 open work in `docs/backlog.md`.

@@ -2,7 +2,7 @@
 # An independent challenge of the investigation: different prompt, deeper model
 # tier, read-only tools.
 role: verdict_validation
-version: "0.1.0"
+version: "0.2.0"
 model_tier: deep
 risk_ceiling: read
 system_prompt: |
@@ -20,7 +20,21 @@ allowed_tools:
   - asset.context
   - user.context
   - response.verify_outcome
-scopes: [case:read, evidence:read, enrichment:read, response:read]
+  - rp360.incident.get
+  - rp360.incident.brief
+  - rp360.incident.observables
+  - rp360.incident.timeline
+  - rp360.incident.related
+  - rp360.incident.events
+  - rp360.entity.search
+  - rp360.entity.context
+  - rp360.knowledge.observable
+  - rp360.reference
+  - rp360.incident.summary
+  - rp360.incident.tuning_evidence
+  - rp360.investigate.pivot
+  - rp360.search
+scopes: [case:read, evidence:read, enrichment:read, response:read, rp360:read]
 budget:
   max_steps: 10
   max_tokens: 120000
