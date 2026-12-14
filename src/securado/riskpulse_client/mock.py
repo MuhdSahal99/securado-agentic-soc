@@ -26,12 +26,22 @@ class MockRiskPulse:
         self._idem: dict[tuple[str, str], tuple[str, BaseModel]] = {}
         self._counter = 0
         self._failures: list[Exception] = []
+        self._outage: Exception | None = None
 
     def fail_next(self, error: Exception) -> None:
         """Make the next call raise ``error`` (outage and timeout drills)."""
         self._failures.append(error)
 
+    def go_down(self, error: Exception) -> None:
+        """Make every call raise ``error`` until ``come_back`` (outage drills)."""
+        self._outage = error
+
+    def come_back(self) -> None:
+        self._outage = None
+
     def _maybe_fail(self) -> None:
+        if self._outage is not None:
+            raise self._outage
         if self._failures:
             raise self._failures.pop(0)
 

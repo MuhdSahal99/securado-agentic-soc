@@ -12,6 +12,7 @@ error fails the run with its error code. A lost fencing token ends the worker
 without writing anything.
 """
 
+import contextlib
 from collections.abc import Mapping
 from dataclasses import dataclass, field
 from enum import StrEnum
@@ -22,6 +23,7 @@ from securado.audit.writer import AuditSink
 from securado.common.canonical import canonical_json, sha256_hex
 from securado.common.clock import Clock
 from securado.common.errors import (
+    ActionIncompleteError,
     BudgetExceededError,
     ConfigurationError,
     FencingTokenRejectedError,
@@ -31,7 +33,7 @@ from securado.common.ids import IdFactory
 from securado.common.tenancy import ActorKind, TenantContext
 from securado.contracts.approval import ApprovalStatus
 from securado.contracts.base import Contract
-from securado.contracts.run import RunState
+from securado.contracts.run import InvalidTransitionError, RunState
 from securado.contracts.task import Role, Task
 from securado.contracts.tool_call import RiskClass, ToolCall, ToolOutcome
 from securado.executor.interface import DurableExecutor, Lease, RunUsage
@@ -39,7 +41,7 @@ from securado.gateways.llm.client import StopReason as LLMStop
 from securado.gateways.llm.client import ToolUse
 from securado.gateways.llm.gateway import LLMGateway
 from securado.gateways.tool.interface import ToolDescriptor, ToolGateway
-from securado.harness import termination
+from securado.harness import guardrails, termination
 from securado.harness.approvals import ApprovalService, ProposedAction
 from securado.harness.budgets import (
     BudgetKind,
@@ -62,6 +64,10 @@ from securado.harness.verification import requires_structured_output, verify_out
 
 TOOL_NOT_AVAILABLE = "harness.tool_not_available"
 RISK_CEILING = "harness.role_risk_ceiling"
+SECRET_IN_ARGS = "guardrail.secret_in_args"  # noqa: S105 - a rule id, not a secret
+FLAGGED_RATIONALE = (
+    "[Guardrail: this rationale contains text that looks like instructions from data] "
+)
 MAX_APPROVAL_TEXT = 2000
 MCP_DRIVER_KEY = "driver"
 MCP_DRIVER = "mcp"
@@ -74,7 +80,12 @@ def _verify(
     """Check a delegated task's final answer against its role's output schema."""
     if profile.output_schema is None or not requires_structured_output(profile, task):
         return None, ()
-    output, errors = verify_output(final, profile.output_schema, state.evidence_ids)
+    succeeded = {
+        r.tool_name for s in state.steps for r in s.tool_results if r.status is ToolStatus.SUCCESS
+    }
+    output, errors = verify_output(
+        final, profile.output_schema, state.evidence_ids, profile.claims, succeeded
+    )
     return output, tuple(errors)
 
 
@@ -144,8 +155,40 @@ class AgentHarness:
                 )
             except SecuradoError as exc:
                 if exc.retryable:
+                    self._attempt_failed(ctx, lease, task, exc)
                     raise
                 return self._finish(ctx, lease, state, RunState.FAILED, f"error: {exc.code}")
+
+    def _wake_if_decided(self, ctx: TenantContext, state: HarnessState) -> None:
+        """Close the race with a fast approver (ADR-0027).
+
+        A decision that lands between opening the request and parking the run finds
+        the run still RUNNING, so the approval service leaves it to the sweeper.
+        Checking once more after parking wakes the run at once instead.
+        """
+        ids = [r.approval_id for r in state.steps[-1].tool_results if r.approval_id]
+        statuses = [self._d.approvals.status(ctx, i) for i in ids]
+        if ids and all(s is not ApprovalStatus.PENDING for s in statuses):
+            with contextlib.suppress(InvalidTransitionError):
+                self._d.executor.resume_waiting(ctx, state.run_id)
+
+    def _attempt_failed(
+        self, ctx: TenantContext, lease: Lease, task: Task, exc: SecuradoError
+    ) -> None:
+        """Make a retryable failure visible: the executor retries, or fails the run when
+        this was the last attempt (rule 7)."""
+        attempts = task.budget.max_retries + 1
+        self._d.audit.append(
+            ctx,
+            action="run.attempt_failed",
+            payload={
+                "code": exc.code,
+                "attempt": lease.attempt,
+                "max_attempts": attempts,
+                "exhausted": lease.attempt >= attempts,
+            },
+            run_id=lease.run_id,
+        )
 
     def _restore(self, ctx: TenantContext, lease: Lease, task: Task) -> HarnessState:
         checkpoint = self._d.executor.latest_checkpoint(ctx, lease.run_id)
@@ -192,9 +235,11 @@ class AgentHarness:
                 return self._stop(ctx, lease, state, stop)
             state, signal = await self._step(ctx, lease, task, profile, state)
             if signal is StepSignal.APPROVAL:
-                return self._finish(
+                parked = self._finish(
                     ctx, lease, state, RunState.WAITING_APPROVAL, "approval required"
                 )
+                self._wake_if_decided(ctx, state)
+                return parked
             if signal is StepSignal.TOOL_BUDGET:
                 stop = _budget_stop(BudgetKind.TOOL_CALLS, "budget exceeded: tool_calls")
                 return self._stop(ctx, lease, state, stop)
@@ -284,16 +329,9 @@ class AgentHarness:
         args_hash = sha256_hex(use.arguments)
         base = {"tool_use_id": use.id, "tool_name": use.name, "args_hash": args_hash}
         descriptor = self._d.tools.describe(ctx, use.name)
-        if descriptor is None or not profile.allows_tool(use.name):
-            denied = ToolRecord(
-                **base, decision=Decision.DENY, rule_id=TOOL_NOT_AVAILABLE, status=ToolStatus.DENIED
-            )
-            return denied, totals
-        if _RISK_ORDER[descriptor.risk_class] > _RISK_ORDER[profile.risk_ceiling]:
-            denied = ToolRecord(
-                **base, decision=Decision.DENY, rule_id=RISK_CEILING, status=ToolStatus.DENIED
-            )
-            return denied, totals
+        refused = self._refuse(ctx, lease, use, descriptor, profile)
+        if refused is not None or descriptor is None:
+            return ToolRecord(**base, **(refused or _UNAVAILABLE)), totals
         decision = self._decide(ctx, lease, task, descriptor)
         verdict = {"decision": decision.decision, "rule_id": decision.rule_id}
         if decision.decision is Decision.DENY:
@@ -324,6 +362,35 @@ class AgentHarness:
             approval_id=None,
         )
         return record, totals.charge(tool_calls=1)
+
+    def _refuse(
+        self,
+        ctx: TenantContext,
+        lease: Lease,
+        use: ToolUse,
+        descriptor: ToolDescriptor | None,
+        profile: RoleProfile,
+    ) -> dict[str, object] | None:
+        """Checks before policy: tool available to the role, risk ceiling, secrets in args."""
+        if descriptor is None or not profile.allows_tool(use.name):
+            return _UNAVAILABLE
+        if _RISK_ORDER[descriptor.risk_class] > _RISK_ORDER[profile.risk_ceiling]:
+            return _denied(RISK_CEILING)
+        if descriptor.risk_class is not RiskClass.READ:
+            leaked = guardrails.secret_kinds(use.arguments)
+            if leaked:
+                self._d.audit.append(
+                    ctx,
+                    action="guardrail.blocked",
+                    payload={
+                        "tool": use.name,
+                        "args_hash": sha256_hex(use.arguments),
+                        "kinds": list(leaked),
+                    },
+                    run_id=lease.run_id,
+                )
+                return _denied(SECRET_IN_ARGS)
+        return None
 
     async def _invoke(
         self,
@@ -360,6 +427,14 @@ class AgentHarness:
             invocation = await self._d.tools.invoke(ctx, call)
             set_attributes(span, {"outcome": invocation.result.outcome.value})
         ok = invocation.result.outcome is ToolOutcome.SUCCESS
+        flags = guardrails.kinds(guardrails.scan(invocation.summary)) if ok else []
+        if flags:
+            self._d.audit.append(
+                ctx,
+                action="guardrail.flagged",
+                payload={"call_id": call.id, "tool": use.name, "kinds": list(flags)},
+                run_id=lease.run_id,
+            )
         self._d.audit.append(
             ctx,
             action="tool.invoked",
@@ -378,7 +453,9 @@ class AgentHarness:
                 "summary": invocation.summary[:MAX_TOOL_SUMMARY],
                 "evidence_ids": tuple(e.id for e in invocation.evidence),
                 "error_code": invocation.result.error_code,
+                "retryable": invocation.result.retryable,
                 "approval_id": approval_id,
+                "guard_flags": tuple(flags),
             }
         )
 
@@ -428,7 +505,7 @@ class AgentHarness:
             risk_class=descriptor.risk_class,
             idempotency_key=f"{lease.run_id}:{use.name}:{args_hash}",
             summary=f"{use.name} {canonical_json(use.arguments)}"[:MAX_APPROVAL_TEXT],
-            rationale=rationale.strip()[:MAX_APPROVAL_TEXT] or "(no rationale given)",
+            rationale=_approval_rationale(rationale),
         )
         with self._d.tracer.span(
             SpanName.APPROVAL_WAIT,
@@ -491,7 +568,7 @@ class AgentHarness:
             include={"tool_use_id", "tool_name", "args_hash", "decision", "rule_id"}
         )
         key = f"{lease.run_id}:approved:{approval_id}"
-        return await self._invoke(
+        done = await self._invoke(
             ctx,
             lease,
             use=use,
@@ -500,6 +577,15 @@ class AgentHarness:
             idempotency_key=key,
             approval_id=approval_id,
         )
+        if done.retryable:
+            # A human approved this action, so it must not quietly become an error the
+            # model reads past. Leave the record pending in the checkpoint and let the
+            # executor retry the run; the idempotency key makes a repeat safe (ADR-0026).
+            raise ActionIncompleteError(
+                "approved action did not complete",
+                details={"approval_id": approval_id, "code": done.error_code or ""},
+            )
+        return done
 
     def _checkpoint(
         self, ctx: TenantContext, lease: Lease, state: HarnessState, step: StepRecord
@@ -553,6 +639,20 @@ class AgentHarness:
             run_id=lease.run_id,
         )
         return LoopOutcome(run_id=run.id, state=run.state, reason=reason, steps=len(state.steps))
+
+
+def _denied(rule_id: str) -> dict[str, object]:
+    return {"decision": Decision.DENY, "rule_id": rule_id, "status": ToolStatus.DENIED}
+
+
+_UNAVAILABLE = _denied(TOOL_NOT_AVAILABLE)
+
+
+def _approval_rationale(text: str) -> str:
+    """The model's rationale for approvers, with a warning if it looks injected."""
+    clean, flags = guardrails.sanitize(text.strip())
+    prefix = FLAGGED_RATIONALE if flags else ""
+    return (prefix + clean)[:MAX_APPROVAL_TEXT] or "(no rationale given)"
 
 
 def _budget_stop(kind: BudgetKind, detail: str) -> termination.Termination:

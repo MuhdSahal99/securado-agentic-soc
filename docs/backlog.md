@@ -5,7 +5,7 @@ Every TODO in code must have an entry here. Grouped by the phase that owns it.
 ## Needs an owner decision
 - **B-001** Compliance sign-off for Bedrock in `us-east-1` (outside Oman). Until then, no real tenant data to the model. (ADR-0004)
 - **B-002** RiskPulse API: OpenAPI spec and sandbox access for the real adapter.
-- **B-003** Hypothesis Engine contract: final schema.
+- **B-003** Hypothesis Engine contract: final schema. Phase 5 ships `StubHypothesisEngine` with reviewed seeds per alert family (ADR-0023).
 - **B-004** Approver identities (SSO / IdP) and approval notification channel (Slack, Teams, email).
 - **B-005** First real SIEM, EDR and CTI sources.
 - **B-006** Deployment model: single-tenant dedicated vs shared control plane.
@@ -20,7 +20,7 @@ Every TODO in code must have an entry here. Grouped by the phase that owns it.
 - **B-103** Budgets: per-run and per-tenant enforcement using `Budget`; Decimal cost accounting. Done in Phase 2 Batch 3.
 - **B-108** Shared per-tenant ledger (Postgres or Redis) for daily token and cost limits across workers; today `InMemoryTenantLedger`.
 - **B-109** Oscillating-hypothesis detection in termination, once hypotheses flow through the loop (Phase 5).
-- **B-111** Guardrails (`harness/guardrails.py`): flag instruction-like content inside untrusted data and output validators, plus the malicious log and ticket test corpus (Phase 6). Phase 2 only delimits and escapes untrusted text.
+- **B-111** Guardrails (`harness/guardrails.py`): flag instruction-like content inside untrusted data and output validators, plus the malicious log and ticket test corpus (Phase 6). Phase 2 only delimits and escapes untrusted text. Detection, sanitizing, secret-arg blocking and output checks done in Phase 6 Batch 1 (ADR-0024); corpus and suite done in Phase 6 Batch 2 (`fixtures/injection/corpus.yaml`, `tests/injection/`).
 - **B-112** Role profiles for triage, verdict validation and communication, and a loader for all of `configs/agents/` (Phase 5). Done in Phase 5 Batch 1 (ADR-0018).
 - **B-115** Done in Phase 4 Batches 1 to 3 (ADR-0012 to ADR-0014). Persist an `ApprovalRequest` when policy says REQUIRE_APPROVAL, and inject the decision into context on resume (Phase 4). Phase 2 parks the run in WAITING_APPROVAL and audits `approval.required`.
 - **B-116** Asset criticality and model confidence in `PolicyInput` from the loop (today: unknown and none, which is the strictest case).
@@ -53,16 +53,25 @@ Every TODO in code must have an entry here. Grouped by the phase that owns it.
 
 ## Phase 5: orchestrator and roles
 - **B-551** AI-assisted and adaptive workflow selection (spec section 7); the MVP selects by incident source.
+- **B-552** Cancelling an orchestrator run should cancel its running children at once (today: only if the cancel lands while a worker drives the orchestrator round; otherwise the children finish on their own budgets). (ADR-0022)
+- **B-554** Intake: a replayed alert at the active-run quota gets 429 instead of its existing run (same as B-208).
+- **B-553** An approval decided while its orchestrator run waits on children is picked up by the sweeper, not at once (`ApprovalService._resolve` only resumes WAITING_APPROVAL runs).
 
 ## Phase 6: hardening
 - **B-503** Agentic Gateway authentication via OIDC/JWT with tenant and scope claims, replacing static service tokens.
 - **B-501** Real migration tool for Postgres schemas (today: idempotent `ensure_schema`).
 - **B-502** Connection pooling for Postgres sinks (today: one connection per call).
-- **B-503** Periodic `verify_chain` job and alerting on a broken audit chain.
+- **B-503** Periodic `verify_chain` job and alerting on a broken audit chain. Done in Phase 6 Batch 7 (ADR-0029).
+- **B-555** Model-based injection classifier behind the LLM Gateway, scored against the Batch 2 corpus, to complement the regex guardrails (ADR-0024).
+- **B-556** Postgres row-level security keyed on a per-connection tenant setting, so a query that forgets `tenant_id` returns nothing (ADR-0025).
+- **B-557** Deterministic escalation note to RiskPulse (no model) when an orchestration escalates for a failed child, retried until RiskPulse accepts it (ADR-0026).
+- **B-558** Profile the Postgres path under load (0.65 incidents/s vs 4.7 in memory, ADR-0027) with connection pooling (B-502), and add a load floor to CI once stable.
+- **B-559** First eval baseline on Bedrock (after B-202): tune the `bedrock` thresholds, grow the dataset (phishing, DLP, disputed verdicts that need review), and run it nightly.
+- **B-560** Route `alert.*` logs (audit chain broken, and later others) to the on-call channel, and schedule `make audit-verify` (incremental hourly, full daily) in deployed environments.
 
 ## Phase 7: real integrations
 - **B-601** Real RiskPulse adapter, mapping RiskPulse fields and statuses only inside `riskpulse_client/`.
 
 ## Developer experience
 - **B-901** Optional `.env` loading for local runs (settings read the process environment only today).
-- **B-902** `make eval` target (Phase 6 evals).
+- **B-902** `make eval` target (Phase 6 evals). Done in Phase 6 Batch 6 (ADR-0028).

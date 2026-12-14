@@ -35,7 +35,10 @@ class ToolRecord(Contract):
     summary: str = Field(default="", max_length=MAX_TOOL_SUMMARY)
     evidence_ids: tuple[EvidenceId, ...] = ()
     error_code: str | None = None
+    retryable: bool = False
     approval_id: ApprovalId | None = None
+    guard_flags: tuple[str, ...] = ()
+    """Guardrail kinds found in the tool output (signals only; it stays data)."""
 
 
 class StepRecord(Contract):

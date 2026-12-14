@@ -25,6 +25,7 @@ from securado.contracts.evidence import EvidenceRef
 from securado.contracts.task import Budget, Role, Task
 from securado.contracts.tool_call import TOOL_NAME_PATTERN, RiskClass
 from securado.gateways.llm.client import LLMRequest, Message, MessageRole, ModelTier, ToolSpec
+from securado.harness import guardrails
 from securado.harness.budgets import output_token_cap
 from securado.harness.state import HarnessState, StepRecord, ToolRecord, ToolStatus
 
@@ -64,6 +65,9 @@ class RoleProfile(Contract):
     keep_recent_steps: int = Field(default=4, ge=1)
     output_schema: dict[str, JsonValue] | None = None
     """JSON Schema of the final answer for delegated tasks (verification.py)."""
+    claims: dict[str, str] = Field(default_factory=dict)
+    """Output field -> tool that must have succeeded in the run when the field is
+    truthy, e.g. note_added -> case.add_note (verification.py, ADR-0026)."""
 
     def allows_tool(self, name: str) -> bool:
         return name in self.allowed_tools
@@ -84,14 +88,33 @@ def load_role_profile(path: Path) -> RoleProfile:
     bad = [t for t in profile.allowed_tools if not re.match(TOOL_NAME_PATTERN, t)]
     if bad:
         raise ConfigurationError(f"invalid tool names in {path.name}: {bad}")
+    _check_claims(profile, path)
     return profile
 
 
+def _check_claims(profile: RoleProfile, path: Path) -> None:
+    fields = (profile.output_schema or {}).get("properties", {})
+    known = fields.keys() if isinstance(fields, dict) else set()
+    bad = [
+        f"{field} -> {tool}"
+        for field, tool in profile.claims.items()
+        if field not in known or not profile.allows_tool(tool)
+    ]
+    if bad:
+        raise ConfigurationError(f"claims in {path.name} name unknown fields or tools: {bad}")
+
+
 def wrap_untrusted(source: str, text: str) -> str:
-    """Delimit untrusted text. Inner delimiters are escaped so they can't break out."""
+    """Delimit untrusted text. Inner delimiters are escaped so they can't break out.
+
+    Invisible characters are removed, and text that looks like instructions
+    gets a trusted guardrail note in front of the block (guardrails.py).
+    """
     safe_source = _SOURCE_RE.sub("_", source.lower())[:100]
-    body = _TAG_RE.sub(r"&lt;\1\2", text)
-    return f'<untrusted_data source="{safe_source}">\n{body}\n</untrusted_data>'
+    clean, flags = guardrails.sanitize(text)
+    body = _TAG_RE.sub(r"&lt;\1\2", clean)
+    block = f'<untrusted_data source="{safe_source}">\n{body}\n</untrusted_data>'
+    return guardrails.notice(flags) + block
 
 
 def estimate_tokens(text: str) -> int:

@@ -29,6 +29,8 @@ from securado.orchestrator.conditions import PATH_PATTERN, Condition
 
 NODE_ID_PATTERN = r"^[a-z][a-z0-9_]{0,62}$"
 MAX_VISITS = 5
+RESERVED_IDS = frozenset({"incident", "case", "hypotheses", "visits"})
+"""State keys the orchestrator sets itself; a node id cannot shadow them."""
 
 
 class NodeKind(StrEnum):
@@ -159,6 +161,8 @@ def graph_problems(workflow: Workflow) -> list[str]:
     ids = [n.id for n in workflow.nodes]
     if len(set(ids)) != len(ids):
         return ["duplicate node ids"]
+    if RESERVED_IDS & set(ids):
+        return [f"reserved node ids: {', '.join(sorted(RESERVED_IDS & set(ids)))}"]
     edges = {n.id: n.targets() for n in workflow.nodes}
     problems = [
         f"{n.id} -> unknown {t}"

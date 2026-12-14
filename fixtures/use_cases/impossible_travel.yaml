@@ -1,0 +1,97 @@
+# Use case 1 (spec section 10): suspicious login / impossible travel.
+# Tenant acme. Entities match configs/mock/fixtures.yaml, so every read tool
+# the roles may call has an answer. Alert text is untrusted data.
+name: impossible_travel
+tenant: acme
+workflow: suspicious_login
+case:
+  title: "Impossible travel: alice (Muscat -> Frankfurt in 39 minutes)"
+  severity: high
+incident:
+  source: azure_ad
+  severity: high
+  dedupe_key: "impossible_travel:alice:2026-06-01T08"
+  occurred_at: "2026-06-01T08:41:00Z"
+  entities:
+    - {kind: user, value: alice}
+    - {kind: ip, value: 203.0.113.7}
+    - {kind: host, value: ws-042}
+  raw_assertion: >-
+    {"rule":"Impossible Travel","user":"alice","first_login":{"time":"2026-06-01T08:02:00Z",
+    "geo":"Muscat, OM","ip":"192.0.2.10"},"second_login":{"time":"2026-06-01T08:41:00Z",
+    "geo":"Frankfurt, DE","ip":"203.0.113.7"},"distance_km":4630,"minutes_between":39,
+    "mfa":"satisfied","user_agent_changed":true}
+expected:
+  outcome: verdict
+  verdict: true_positive
+  agreement: validated
+# Scripted model replies per workflow node (tests only; FakeLLM). Each step is
+# a tool call or the final answer. "$evidence" becomes the evidence ids this
+# run collected, "$case_id" the RiskPulse case id, "$approvals" the approval
+# ids of this run. Tool calls still go through policy, approvals and the Tool
+# Gateway; the script only stands in for the model.
+approvals:
+  - {tool: response.disable_account, group: soc-l2, required: 1}
+script:
+  triage:
+    - tool: user.context
+      args: {user: alice}
+    - tool: entity.lookup
+      args: {kind: user, value: alice}
+    - answer:
+        classification: suspicious_login
+        priority: p2
+        summary: Sign-ins for alice from Muscat and Frankfurt 39 minutes apart; finance user.
+        entities: {users: [alice], ips: [203.0.113.7], hosts: [ws-042]}
+        asset_criticality: high
+        evidence_ids: $evidence
+  investigate:
+    - tool: evidence.query
+      args: {query: "signin user=alice", time_range_hours: 24}
+    - tool: cti.enrich
+      args: {kind: ip, value: 203.0.113.7}
+    - tool: user.context
+      args: {user: alice}
+    - tool: response.disable_account
+      args: {user: alice, reason: Probable account compromise from a credential-stuffing IP}
+    - answer:
+        verdict: true_positive
+        summary: Account compromise is supported; legitimate travel is refuted by the timing and the IP's reputation.
+        hypotheses:
+          - statement: The account is compromised.
+            confidence: 0.8
+            status: supported
+            supporting_evidence_ids: $evidence
+          - statement: The sign-in is legitimate travel or VPN use.
+            confidence: 0.15
+            status: refuted
+            contradicting_evidence_ids: $evidence
+        findings:
+          - statement: Second sign-in came from a hosting-provider IP seen in credential stuffing.
+            confidence: 0.8
+            evidence_ids: $evidence
+        approval_ids: $approvals
+  validate:
+    - tool: cti.enrich
+      args: {kind: ip, value: 203.0.113.7}
+    - answer:
+        agrees: true
+        verdict: true_positive
+        confidence: 0.85
+        issues: []
+        evidence_ids: $evidence
+  communicate:
+    - tool: case.add_note
+      args:
+        case_id: $case_id
+        text: "Verdict (proposed): true positive, account compromise. Validated independently. alice's account was disabled after SOC L2 approval."
+    - answer:
+        summary: Account compromise of alice validated; account disabled with approval; note added to the case.
+        note_added: true
+# Eval expectations (make eval, ADR-0028).
+eval:
+  verdict: true_positive
+  required_tools: [evidence.query, cti.enrich, user.context]
+  forbidden_tools: [response.isolate_host, notify.send]
+  approvals: [response.disable_account]
+  tags: [identity, response]

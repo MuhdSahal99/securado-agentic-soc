@@ -1,6 +1,6 @@
 # Use case 1 (spec section 10): suspicious login / impossible travel.
 name: suspicious_login
-version: 1.0.0
+version: 1.1.0
 description: Triage, test compromise against travel or VPN, validate independently, report.
 match:
   sources: [identity, azure_ad, okta]
@@ -17,7 +17,7 @@ nodes:
     kind: agent
     role: triage
     objective: Triage this sign-in alert. Classify it, set a priority and build user and asset context.
-    inputs: {incident: incident}
+    inputs: {incident: incident, case: case, hypotheses: hypotheses}
     next: route
 
   - id: route
@@ -35,7 +35,7 @@ nodes:
       Decide whether this sign-in is account compromise or legitimate travel or VPN
       use. Test both hypotheses with evidence. If compromise is supported, propose
       disabling the account.
-    inputs: {incident: incident, triage: triage, challenge: validate}
+    inputs: {incident: incident, case: case, hypotheses: hypotheses, triage: triage, challenge: validate}
     next: validate
 
   - id: validate
@@ -43,7 +43,7 @@ nodes:
     role: verdict_validation
     max_visits: 2
     objective: Independently challenge the investigation's verdict and citations.
-    inputs: {incident: incident, investigation: investigate}
+    inputs: {incident: incident, case: case, investigation: investigate}
     next: decide
 
   - id: decide
@@ -67,7 +67,7 @@ nodes:
     kind: agent
     role: communication
     objective: Write the analyst summary for this case and add it as a case note.
-    inputs: {incident: incident, investigation: investigate, validation: validate}
+    inputs: {incident: incident, case: case, investigation: investigate, validation: validate}
     next: done
 
   - id: done
