@@ -4,7 +4,7 @@ Every TODO in code must have an entry here. Grouped by the phase that owns it.
 
 ## Needs an owner decision
 - **B-001** Compliance sign-off for Bedrock in `us-east-1` (outside Oman). Done 2026-12-14: owner approved `us-east-1` with the US geography profile only (ADR-0030).
-- **B-002** RiskPulse API: OpenAPI spec and sandbox access for the real adapter.
+- **B-002** RiskPulse API: OpenAPI spec and sandbox access for the real adapter. Done 2026-12-14 for the RP360 standalone bundle (ADR-0031).
 - **B-003** Hypothesis Engine contract: final schema. Phase 5 ships `StubHypothesisEngine` with reviewed seeds per alert family (ADR-0023).
 - **B-004** Approver identities (SSO / IdP) and approval notification channel (Slack, Teams, email).
 - **B-005** First real SIEM, EDR and CTI sources.
@@ -70,8 +70,9 @@ Every TODO in code must have an entry here. Grouped by the phase that owns it.
 - **B-560** Route `alert.*` logs (audit chain broken, and later others) to the on-call channel, and schedule `make audit-verify` (incremental hourly, full daily) in deployed environments.
 
 ## Phase 7: real integrations
-- **B-601** Real RiskPulse adapter, mapping RiskPulse fields and statuses only inside `riskpulse_client/`. Waits on B-002.
+- **B-601** Real RiskPulse adapter, mapping RiskPulse fields and statuses only inside `riskpulse_client/`. RP360 client and RiskPulseClient done in Phase 7 Batch 2 (ADR-0031).
 - **B-603** First live Bedrock call: AWS credentials and Claude Sonnet 5.5 model access in the account, then `make eval EVAL_MODEL=bedrock` (feeds B-559).
+- **B-605** First run against the real RP360 bundle: check the fake's assumptions (note events carry `payload.text`, escalation and response-action routes take no `expected_version`, report step bodies) and fix the fake and client where they differ.
 - **B-604** Confirm Bedrock prices for Claude Sonnet 5.5 in the account and update `configs/llm/models.bedrock.yaml` (cost budgets use them).
 
 ## Developer experience

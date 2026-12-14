@@ -83,7 +83,14 @@ class Settings(BaseSettings):
 
     riskpulse_mode: RiskPulseMode = RiskPulseMode.MOCK
     riskpulse_base_url: str | None = None
+    """RP360 API root, e.g. http://127.0.0.1:8080/rp360/api/v1 (ADR-0031)."""
     riskpulse_token: SecretStr | None = None
+    """Bearer token. The RP360 standalone bundle has no auth, so it is optional."""
+    rp360_pipeline_id: str = "securado"
+    """The RP360 tenant (pipeline_id) that our tenant maps to."""
+    rp360_tenant_id: str = "securado"
+    """Our tenant_id for that pipeline. Calls for any other tenant are refused."""
+    rp360_timeout_seconds: float = 20.0
 
     @field_validator(
         "database_url",
@@ -109,9 +116,9 @@ class Settings(BaseSettings):
         if self.llm_provider is LLMProvider.BEDROCK:
             self._check_bedrock()
         if self.riskpulse_mode is RiskPulseMode.REAL and not (
-            self.riskpulse_base_url and self.riskpulse_token
+            self.riskpulse_base_url and self.riskpulse_base_url.startswith(("http://", "https://"))
         ):
-            raise ValueError("riskpulse_mode=real needs riskpulse_base_url and riskpulse_token")
+            raise ValueError("riskpulse_mode=real needs an http(s) riskpulse_base_url")
         if self.otel_exporter is TraceExporter.OTLP:
             self._check_otlp()
         if self.env is Environment.PROD and self.llm_provider is LLMProvider.FAKE:

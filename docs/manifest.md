@@ -69,6 +69,7 @@ Every file in the repo with a one-line purpose. **(P3)** marks files added in Ph
 - `docs/decisions/ADR-0028-evals.md` **(P6)**: ADR-0028: evals score behaviour on a fixed dataset, with safety at zero
 - `docs/decisions/ADR-0029-audit-verify-job.md` **(P6)**: ADR-0029: audit chain verify job with anchors and an alert
 - `docs/decisions/ADR-0030-bedrock-claude-sonnet.md` **(P7)**: ADR-0030: Claude Sonnet 5.5 on Bedrock in us-east-1 via the Anthropic SDK, US profile only
+- `docs/decisions/ADR-0031-rp360-as-riskpulse.md` **(P7)**: ADR-0031: RP360 is the RiskPulse system of record, over HTTP
 - `docs/manifest.md` **(P3)**: This file: every file with its purpose
 - `docs/phase5-summary.md` **(P5)**: Phase 5 summary: what was built, how a case flows, how to check it, known gaps
 - `docs/phase6-summary.md` **(P6)**: Phase 6 summary: what was built, what hardening found, how to check it, known gaps
@@ -180,6 +181,11 @@ Every file in the repo with a one-line purpose. **(P3)** marks files added in Ph
 - `src/securado/riskpulse_client/__init__.py`: RiskPulse domain API client. The anti-corruption layer: RiskPulse field
 - `src/securado/riskpulse_client/interface.py`: RiskPulse client interface, in our own normalized terms
 - `src/securado/riskpulse_client/mock.py`: In-memory RiskPulse mock. Tenant-scoped and idempotent, like the real API
+- `src/securado/riskpulse_client/rp360/__init__.py` **(P7)**: RP360 as the system of record; client factory from Settings (ADR-0031)
+- `src/securado/riskpulse_client/rp360/client.py` **(P7)**: RP360 operations: tenant check, safe path ids, versioned idempotent commands
+- `src/securado/riskpulse_client/rp360/fake.py` **(P7)**: In-memory fake RP360 (state machine, versions, idempotency, verdict rules) for tests and local runs
+- `src/securado/riskpulse_client/rp360/http.py` **(P7)**: RP360 HTTP transport; maps RP360 error codes to our errors
+- `src/securado/riskpulse_client/rp360/riskpulse.py` **(P7)**: RiskPulseClient over RP360: incident to case, note events to notes
 - `src/securado/runtime/__init__.py` **(P3)**: Composition roots: wire real components behind their interfaces
 - `src/securado/runtime/local.py` **(P3)**: Local stack: the real harness and all three gateways over in-memory stores and mock tools
 - `src/securado/runtime/worker.py` **(P5)**: Worker: leases runs, sends orchestrator runs to the orchestrator and others to the harness
@@ -282,6 +288,7 @@ Every file in the repo with a one-line purpose. **(P3)** marks files added in Ph
 - `tests/orchestrator/test_runner.py` **(P5)**: Orchestrator rounds on the local stack: waits, reviews, limits, failures, worker
 - `tests/orchestrator/test_workflow.py` **(P5)**: Workflow loading and graph checks
 - `tests/riskpulse/test_mock_riskpulse.py`: Mock RiskPulse tests
+- `tests/riskpulse/test_rp360_client.py` **(P7)**: RP360 transport, client and RiskPulse adapter against the fake RP360
 - `tests/test_smoke.py`: Import smoke test
 - `tests/use_cases/test_fixtures.py` **(P5)**: Use-case fixtures are valid, route correctly and have mock tool answers
 - `tests/use_cases/test_use_cases.py` **(P5)**: Use cases 1 and 2 end to end on the in-memory stack
