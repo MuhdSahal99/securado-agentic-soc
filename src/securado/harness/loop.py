@@ -12,6 +12,7 @@ error fails the run with its error code. A lost fencing token ends the worker
 without writing anything.
 """
 
+import contextlib
 from collections.abc import Mapping
 from dataclasses import dataclass, field
 from enum import StrEnum
@@ -32,7 +33,7 @@ from securado.common.ids import IdFactory
 from securado.common.tenancy import ActorKind, TenantContext
 from securado.contracts.approval import ApprovalStatus
 from securado.contracts.base import Contract
-from securado.contracts.run import RunState
+from securado.contracts.run import InvalidTransitionError, RunState
 from securado.contracts.task import Role, Task
 from securado.contracts.tool_call import RiskClass, ToolCall, ToolOutcome
 from securado.executor.interface import DurableExecutor, Lease, RunUsage
@@ -158,6 +159,19 @@ class AgentHarness:
                     raise
                 return self._finish(ctx, lease, state, RunState.FAILED, f"error: {exc.code}")
 
+    def _wake_if_decided(self, ctx: TenantContext, state: HarnessState) -> None:
+        """Close the race with a fast approver (ADR-0027).
+
+        A decision that lands between opening the request and parking the run finds
+        the run still RUNNING, so the approval service leaves it to the sweeper.
+        Checking once more after parking wakes the run at once instead.
+        """
+        ids = [r.approval_id for r in state.steps[-1].tool_results if r.approval_id]
+        statuses = [self._d.approvals.status(ctx, i) for i in ids]
+        if ids and all(s is not ApprovalStatus.PENDING for s in statuses):
+            with contextlib.suppress(InvalidTransitionError):
+                self._d.executor.resume_waiting(ctx, state.run_id)
+
     def _attempt_failed(
         self, ctx: TenantContext, lease: Lease, task: Task, exc: SecuradoError
     ) -> None:
@@ -221,9 +235,11 @@ class AgentHarness:
                 return self._stop(ctx, lease, state, stop)
             state, signal = await self._step(ctx, lease, task, profile, state)
             if signal is StepSignal.APPROVAL:
-                return self._finish(
+                parked = self._finish(
                     ctx, lease, state, RunState.WAITING_APPROVAL, "approval required"
                 )
+                self._wake_if_decided(ctx, state)
+                return parked
             if signal is StepSignal.TOOL_BUDGET:
                 stop = _budget_stop(BudgetKind.TOOL_CALLS, "budget exceeded: tool_calls")
                 return self._stop(ctx, lease, state, stop)
