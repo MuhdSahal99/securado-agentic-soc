@@ -58,7 +58,13 @@ def test_make_eval_passes_on_the_reference_behaviour(tmp_path):
 
 
 def test_unknown_model_fails_loudly():
-    with pytest.raises(ConfigurationError, match="B-202"):
+    with pytest.raises(ConfigurationError, match="scripted or bedrock"):
+        client_factory("gpt")
+
+
+def test_bedrock_model_needs_bedrock_settings(monkeypatch):
+    monkeypatch.delenv("SECURADO_LLM_PROVIDER", raising=False)
+    with pytest.raises(ConfigurationError, match="bedrock"):
         client_factory("bedrock")
 
 

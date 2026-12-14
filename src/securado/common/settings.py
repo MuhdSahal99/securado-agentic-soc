@@ -2,7 +2,8 @@
 
 Oman data residency: the Bedrock region is pinned and cross-region inference
 profiles (model ids such as ``us.anthropic...``) are rejected unless explicitly
-allowed.
+allowed. When allowed (ADR-0030), only the geography profile of the pinned
+region is accepted (``us.`` for ``us-east-1``); ``global.`` never is.
 """
 
 import re
@@ -14,6 +15,22 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 
 _REGION_RE = re.compile(r"^[a-z]{2}(-gov)?-[a-z]+-\d$")
 CROSS_REGION_PREFIXES = ("global.", "us.", "us-gov.", "eu.", "apac.", "jp.", "au.", "ca.")
+_GEO_BY_REGION_PREFIX = {"us-gov": "us-gov.", "us": "us.", "eu": "eu.", "ca": "ca."}
+
+
+def geo_prefix_for_region(region: str) -> str | None:
+    """The geography inference-profile prefix that stays in ``region``'s geography."""
+    for start, prefix in _GEO_BY_REGION_PREFIX.items():
+        if region.startswith(f"{start}-"):
+            return prefix
+    return None
+
+
+def model_id_allowed(model_id: str, allowed_geo_prefix: str | None) -> bool:
+    """In-region ids always; one geography profile if allowed; ``global.`` never."""
+    if not model_id.startswith(CROSS_REGION_PREFIXES):
+        return True
+    return allowed_geo_prefix is not None and model_id.startswith(allowed_geo_prefix)
 
 
 class Environment(StrEnum):
@@ -51,6 +68,10 @@ class Settings(BaseSettings):
     bedrock_region: str | None = None
     bedrock_model_id: str | None = None
     bedrock_allow_cross_region: bool = False
+    """Allow the geography profile of bedrock_region (ADR-0030). Never global."""
+    bedrock_effort: Literal["low", "medium", "high"] = "medium"
+    aws_profile: str | None = None
+    """Optional named AWS profile; otherwise the standard AWS credential chain."""
     llm_capture_full_prompts: bool = False
 
     # Tracing (ADR-0006): OpenTelemetry, exported over OTLP/HTTP to Langfuse.
@@ -69,6 +90,7 @@ class Settings(BaseSettings):
         "redis_url",
         "bedrock_region",
         "bedrock_model_id",
+        "aws_profile",
         "riskpulse_base_url",
         "riskpulse_token",
         "otel_endpoint",
@@ -107,13 +129,21 @@ class Settings(BaseSettings):
             raise ValueError("llm_provider=bedrock needs a valid bedrock_region, e.g. us-east-1")
         if not self.bedrock_model_id:
             raise ValueError("llm_provider=bedrock needs bedrock_model_id")
-        if not self.bedrock_allow_cross_region and self.bedrock_model_id.startswith(
-            CROSS_REGION_PREFIXES
-        ):
+        if self.bedrock_allow_cross_region and self.allowed_geo_prefix is None:
+            raise ValueError(f"no geography inference profile for region {self.bedrock_region}")
+        if not model_id_allowed(self.bedrock_model_id, self.allowed_geo_prefix):
             raise ValueError(
-                "bedrock_model_id is a cross-region inference profile; "
-                "set bedrock_allow_cross_region=true only if compliance approves"
+                "bedrock_model_id is a cross-region inference profile outside the allowed "
+                "geography; set bedrock_allow_cross_region=true only if compliance approves, "
+                "and global profiles are never allowed"
             )
+
+    @property
+    def allowed_geo_prefix(self) -> str | None:
+        """The one cross-region prefix allowed, or None (in-region only)."""
+        if not self.bedrock_allow_cross_region or not self.bedrock_region:
+            return None
+        return geo_prefix_for_region(self.bedrock_region)
 
 
 def load_settings() -> Settings:

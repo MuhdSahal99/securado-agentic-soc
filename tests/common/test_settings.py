@@ -40,11 +40,32 @@ def test_bedrock_requires_region_and_model(override):
         Settings(**{**BEDROCK, **override})
 
 
+US_EAST = {**BEDROCK, "bedrock_region": "us-east-1"}
+
+
 def test_cross_region_profile_blocked_unless_allowed():
-    profile = {**BEDROCK, "bedrock_model_id": "global.anthropic.claude-sonnet-x"}
+    profile = {**US_EAST, "bedrock_model_id": "us.anthropic.claude-sonnet-5-5"}
     with pytest.raises(ValidationError, match="cross-region"):
         Settings(**profile)
-    assert Settings(**profile, bedrock_allow_cross_region=True).bedrock_allow_cross_region
+    allowed = Settings(**profile, bedrock_allow_cross_region=True)
+    assert allowed.allowed_geo_prefix == "us."
+
+
+@pytest.mark.parametrize(
+    "model_id", ["global.anthropic.claude-sonnet-5-5", "eu.anthropic.claude-sonnet-5-5"]
+)
+def test_only_the_regions_own_geography_is_ever_allowed(model_id):
+    with pytest.raises(ValidationError, match="cross-region"):
+        Settings(**{**US_EAST, "bedrock_model_id": model_id}, bedrock_allow_cross_region=True)
+
+
+def test_cross_region_needs_a_known_geography():
+    with pytest.raises(ValidationError, match="geography"):
+        Settings(**BEDROCK, bedrock_allow_cross_region=True)
+
+
+def test_in_region_model_has_no_geo_prefix():
+    assert Settings(**US_EAST).allowed_geo_prefix is None
 
 
 def test_riskpulse_real_needs_url_and_token():

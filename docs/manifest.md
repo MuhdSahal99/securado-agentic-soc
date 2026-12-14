@@ -25,6 +25,7 @@ Every file in the repo with a one-line purpose. **(P3)** marks files added in Ph
 - `configs/agents/verdict_validation.yaml` **(P5)**: Verdict Validation role profile: independently challenge a verdict and its citations
 - `configs/hypotheses/seeds.yaml` **(P5)**: Hypothesis Engine stub: reviewed competing hypotheses per alert family (ADR-0023)
 - `configs/llm/models.yaml` **(P3)**: LLM Gateway routing, limits and prices (ADR-0010)
+- `configs/llm/models.bedrock.yaml` **(P7)**: LLM Gateway routing for Claude Sonnet 5.5 on Bedrock, US geography profile (ADR-0030)
 - `configs/mcp/servers.yaml` **(P4)**: Allow-list of external MCP servers and pinned tool bindings (empty by default)
 - `configs/mock/fixtures.yaml` **(P3)**: Fixture answers for mock read tools, per tenant. Test and local use only
 - `configs/policies/default.yaml`: Default permission and approval policy (spec section 9)
@@ -67,6 +68,7 @@ Every file in the repo with a one-line purpose. **(P3)** marks files added in Ph
 - `docs/decisions/ADR-0027-load-tests.md` **(P6)**: ADR-0027: load tests, baseline numbers, and the fast-approval fix
 - `docs/decisions/ADR-0028-evals.md` **(P6)**: ADR-0028: evals score behaviour on a fixed dataset, with safety at zero
 - `docs/decisions/ADR-0029-audit-verify-job.md` **(P6)**: ADR-0029: audit chain verify job with anchors and an alert
+- `docs/decisions/ADR-0030-bedrock-claude-sonnet.md` **(P7)**: ADR-0030: Claude Sonnet 5.5 on Bedrock in us-east-1 via the Anthropic SDK, US profile only
 - `docs/manifest.md` **(P3)**: This file: every file with its purpose
 - `docs/phase5-summary.md` **(P5)**: Phase 5 summary: what was built, how a case flows, how to check it, known gaps
 - `docs/phase6-summary.md` **(P6)**: Phase 6 summary: what was built, what hardening found, how to check it, known gaps
@@ -135,6 +137,7 @@ Every file in the repo with a one-line purpose. **(P3)** marks files added in Ph
 - `src/securado/gateways/agentic/intake_api.py` **(P5)**: Intake routes: POST /v1/incidents, GET /v1/orchestrations/{id} (ADR-0023)
 - `src/securado/gateways/agentic/service.py` **(P3)**: Agentic Gateway service: run lifecycle on top of the durable executor
 - `src/securado/gateways/llm/__init__.py`: LLM Gateway. Harness code calls the gateway, never an LLMClient directly
+- `src/securado/gateways/llm/bedrock.py` **(P7)**: Bedrock LLMClient via the Anthropic SDK: request mapping, error sorting, residency check (ADR-0030)
 - `src/securado/gateways/llm/client.py`: Provider-agnostic LLM interface: request/response types and LLMClient
 - `src/securado/gateways/llm/config.py` **(P3)**: LLM Gateway configuration from configs/llm/models.yaml (ADR-0010)
 - `src/securado/gateways/llm/fake.py`: FakeLLM: a deterministic, scripted LLMClient for tests and dev
@@ -224,6 +227,7 @@ Every file in the repo with a one-line purpose. **(P3)** marks files added in Ph
 - `tests/executor/test_memory_executor.py`: The shared executor contract, run against InMemoryExecutor
 - `tests/executor/test_postgres_executor.py`: The shared executor contract against Postgres, plus concurrency checks
 - `tests/gateways/test_agentic_gateway.py` **(P3)**: Agentic Gateway API tests (auth, scopes, quotas, idempotency, SSE)
+- `tests/gateways/test_bedrock_llm.py` **(P7)**: Bedrock LLMClient: mapping, parsing, errors, residency, gateway retries
 - `tests/gateways/test_approval_gate.py` **(P4)**: ApprovalGate tests through the Tool Gateway
 - `tests/gateways/test_approvals_api.py` **(P4)**: Approvals API tests
 - `tests/gateways/test_fake_llm.py`: FakeLLM tests

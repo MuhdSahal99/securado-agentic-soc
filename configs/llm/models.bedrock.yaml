@@ -1,0 +1,22 @@
+# LLM Gateway routing for Claude on Amazon Bedrock (B-202, ADR-0030).
+# Region us-east-1 with the US geography inference profile, approved by the
+# owner on 2026-12-14: requests may run in any US region, never outside the
+# US. Needs SECURADO_BEDROCK_ALLOW_CROSS_REGION=true; global.* profiles are
+# always refused. Claude Sonnet 5.5 is not offered in-region in us-east-1.
+#
+# No fallback model: Bedrock has no server-side fallback, and a second model
+# would need its own residency review. Retries stay with the gateway.
+tiers:
+  fast: {primary: us.anthropic.claude-sonnet-5-5}
+  standard: {primary: us.anthropic.claude-sonnet-5-5}
+  deep: {primary: us.anthropic.claude-sonnet-5-5}
+# Anthropic list price for Claude Sonnet 5.5 (USD per million tokens).
+# Bedrock bills separately: confirm against the Bedrock pricing page for your
+# account before relying on cost budgets (B-604).
+prices:
+  us.anthropic.claude-sonnet-5-5: {input_per_mtok: "2", output_per_mtok: "10"}
+timeout_seconds: 120
+max_attempts: 3
+backoff_base_seconds: 1
+backoff_max_seconds: 16
+requests_per_minute: 60

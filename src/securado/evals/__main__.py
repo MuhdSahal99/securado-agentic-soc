@@ -8,11 +8,13 @@ import sys
 from pathlib import Path
 
 from securado.common.errors import ConfigurationError
+from securado.common.settings import load_settings
 from securado.evals.dataset import EvalCase, load_dataset
 from securado.evals.runner import ClientFactory, run_case
 from securado.evals.scoring import breaches, load_thresholds, score, summarize, write_report
 from securado.evals.scripted import NodeScriptedLLM
 from securado.gateways.llm.client import LLMClient
+from securado.gateways.llm.config import LLMGatewayConfig
 
 ROOT = Path(__file__).resolve().parents[3]
 
@@ -21,12 +23,21 @@ def scripted(case: EvalCase) -> LLMClient:
     return NodeScriptedLLM(case)
 
 
-def client_factory(model: str) -> ClientFactory:
+def client_factory(model: str) -> tuple[ClientFactory, LLMGatewayConfig | None]:
+    """The client for each case, and the gateway routing to use with it."""
     if model == "scripted":
-        return scripted
-    raise ConfigurationError(
-        f"model {model!r} is not available: the Bedrock LLMClient is backlog item B-202"
-    )
+        return scripted, None
+    if model == "bedrock":
+        # Imported here: the bedrock extra is optional (uv sync --extra bedrock).
+        from securado.gateways.llm.bedrock import (  # noqa: PLC0415
+            bedrock_client_from_settings,
+            bedrock_llm_config,
+        )
+
+        settings = load_settings()
+        client = bedrock_client_from_settings(settings)
+        return (lambda _case: client), bedrock_llm_config(settings, ROOT / "configs")
+    raise ConfigurationError(f"model {model!r} is not available: use scripted or bedrock")
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -37,11 +48,11 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--out", default=str(ROOT / "build" / "eval"))
     args = parser.parse_args(argv)
 
-    make_client = client_factory(args.model)
+    make_client, llm_config = client_factory(args.model)
     wanted = {c for c in args.cases.split(",") if c}
     cases = [c for c in load_dataset(ROOT) if not wanted or c.name in wanted]
     limits = load_thresholds(ROOT / "evals" / "thresholds.yaml", args.profile or args.model)
-    scores = [score(run_case(case, ROOT, make_client)) for case in cases]
+    scores = [score(run_case(case, ROOT, make_client, llm_config)) for case in cases]
     summary = summarize(scores)
     failed = breaches(summary, limits)
     write_report(Path(args.out), scores, summary, failed)
