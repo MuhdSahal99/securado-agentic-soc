@@ -47,7 +47,12 @@ from securado.orchestrator.runner import Orchestrator, OrchestratorDeps
 from securado.orchestrator.workflow import WorkflowCatalog, load_workflows
 from securado.riskpulse_client.mock import MockRiskPulse
 from securado.runtime.worker import Worker, WorkerDeps
-from securado.tools.mock import MockActionBackend, build_mock_adapters, load_fixtures
+from securado.tools.mock import (
+    MockActionBackend,
+    MockFixtures,
+    build_mock_adapters,
+    load_fixtures,
+)
 
 
 @dataclass(frozen=True)
@@ -65,6 +70,8 @@ class LocalOptions:
     approval_store: ApprovalStore | None = None
     action_store: ActionStore | None = None
     approval_config: ApprovalConfig = field(default_factory=ApprovalConfig)
+    fixtures: MockFixtures | None = None
+    """Mock read-tool answers; configs/mock/fixtures.yaml when None."""
 
 
 @dataclass(frozen=True)
@@ -128,7 +135,7 @@ def build_local_stack(
     riskpulse = MockRiskPulse(clock)
     backend = MockActionBackend()
     adapters = build_mock_adapters(
-        fixtures=load_fixtures(configs / "mock" / "fixtures.yaml"),
+        fixtures=opts.fixtures or load_fixtures(configs / "mock" / "fixtures.yaml"),
         riskpulse=riskpulse,
         backend=backend,
         ids=ids,

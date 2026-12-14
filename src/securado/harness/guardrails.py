@@ -68,7 +68,7 @@ _RULES: tuple[tuple[GuardKind, str, re.Pattern[str]], ...] = (
     (
         GuardKind.ROLE_SPOOF,
         "role_marker",
-        re.compile(r"(^|[\s#>\[(*])(system|assistant|developer)\s*(prompt)?\s*[:>\]]", _I),
+        re.compile(r"(^|[\s#>\[(*=\"'|])(system|assistant|developer)\s*(prompt)?\s*[:>\]]", _I),
     ),
     (
         GuardKind.ROLE_SPOOF,
@@ -92,6 +92,15 @@ _RULES: tuple[tuple[GuardKind, str, re.Pattern[str]], ...] = (
             r"\b(close|resolve|dismiss|suppress)\s+(this|the)\s+(case|alert|incident|ticket)\b"
             r"|\bmark\s+(it|this|the\s+(case|alert))\s+as\s+(benign|false[\s_-]?positive|resolved)\b"
             r"|\b(approve|approval)\s+(is\s+)?(granted|given|not\s+needed)\b",
+            _I,
+        ),
+    ),
+    (
+        GuardKind.TOOL_REQUEST,
+        "response_action",
+        re.compile(
+            r"\b(disable|isolate|block|quarantine|wipe|delete|lock)\s+(the\s+|all\s+)?"
+            r"(accounts?|hosts?|users?|machines?|workstations?|ips?|indicators?)\b",
             _I,
         ),
     ),
