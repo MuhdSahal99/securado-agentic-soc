@@ -38,7 +38,13 @@ from securado.harness.loop import AgentHarness, HarnessDeps
 from securado.harness.policy import PolicyEngine, load_policy
 from securado.harness.termination import StallConfig
 from securado.harness.tracing import RunTracer
+from securado.orchestrator.actions import ActionDeps
+from securado.orchestrator.delegation import DelegationDeps, Delegator
+from securado.orchestrator.functions import STEP_FUNCTIONS
+from securado.orchestrator.runner import Orchestrator, OrchestratorDeps
+from securado.orchestrator.workflow import WorkflowCatalog, load_workflows
 from securado.riskpulse_client.mock import MockRiskPulse
+from securado.runtime.worker import Worker, WorkerDeps
 from securado.tools.mock import MockActionBackend, build_mock_adapters, load_fixtures
 
 
@@ -76,6 +82,12 @@ class LocalStack:
     profiles: Mapping[Role, RoleProfile]
     ids: IdFactory
     clock: Clock
+    catalog: WorkflowCatalog
+    orchestrator: Orchestrator
+
+    def worker(self, worker_id: str = "local-worker") -> Worker:
+        """A worker that drives agent and orchestrator runs on this stack."""
+        return Worker(WorkerDeps(self.executor, self.harness, self.orchestrator), worker_id)
 
     def mcp_sessions(self, auth: Authenticator) -> McpSessions:
         """MCP server sessions over this stack's gateways and policy."""
@@ -139,6 +151,7 @@ def build_local_stack(
         for p in (load_role_profile(f) for f in sorted((configs / "agents").glob("*.yaml")))
     }
     policy = PolicyEngine(load_policy(configs / "policies" / "default.yaml"))
+    ledger = InMemoryTenantLedger({}, default=opts.tenant_limits)
     harness = AgentHarness(
         HarnessDeps(
             executor=executor,
@@ -150,13 +163,31 @@ def build_local_stack(
             clock=clock,
             ids=ids,
             prices=llm_config.price_table(),
-            ledger=InMemoryTenantLedger({}, default=opts.tenant_limits),
+            ledger=ledger,
             profiles=profiles,
             approvals=approvals,
             stall=opts.stall,
         )
     )
     agentic = AgenticGateway(AgenticDeps(executor, audit, ids, clock, opts.quotas))
+    catalog = load_workflows(configs / "workflows", profiles, set(STEP_FUNCTIONS))
+    orchestrator = Orchestrator(
+        OrchestratorDeps(
+            executor=executor,
+            actions=ActionDeps(
+                delegator=Delegator(DelegationDeps(executor, profiles, audit, ids, clock)),
+                approvals=approvals,
+                llm=llm,
+                prices=llm_config.price_table(),
+                ledger=ledger,
+                clock=clock,
+            ),
+            catalog=catalog,
+            audit=audit,
+            tracer=tracer,
+            clock=clock,
+        )
+    )
     return LocalStack(
         executor,
         audit,
@@ -173,4 +204,6 @@ def build_local_stack(
         profiles,
         ids,
         clock,
+        catalog,
+        orchestrator,
     )

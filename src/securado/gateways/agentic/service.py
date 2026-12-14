@@ -109,6 +109,10 @@ class AgenticGateway:
     ) -> tuple[RunView, bool]:
         """Return the run and whether this call created it."""
         _require(ctx, SCOPE_CREATE)
+        if request.role is Role.ORCHESTRATOR:
+            raise ValidationFailedError(
+                "orchestrator runs start from an incident, not from a run request"
+            )
         over = _over_ceiling(request.budget, self._d.quotas.max_budget)
         if over:
             raise ValidationFailedError(

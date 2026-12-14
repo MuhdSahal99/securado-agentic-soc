@@ -82,7 +82,7 @@ def test_default_policy_exhaustive():
         ), (role, tool, risk, crit, conf, got)
         assert got.policy_version == "2026-12-12.1"
         checked += 1
-    assert checked == 4 * 7 * 4 * 5 * 4
+    assert checked == len(Role) * 7 * 4 * 5 * 4
 
 
 def test_decision_names_matched_rule():
