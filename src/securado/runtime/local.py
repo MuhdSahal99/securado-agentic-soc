@@ -46,7 +46,10 @@ from securado.orchestrator.functions import STEP_FUNCTIONS
 from securado.orchestrator.intake import IntakeDeps, IntakeService
 from securado.orchestrator.runner import Orchestrator, OrchestratorDeps
 from securado.orchestrator.workflow import WorkflowCatalog, load_workflows
+from securado.riskpulse_client.interface import RiskPulseClient
 from securado.riskpulse_client.mock import MockRiskPulse
+from securado.riskpulse_client.rp360.client import Rp360Client
+from securado.riskpulse_client.rp360.riskpulse import Rp360RiskPulse
 from securado.runtime.worker import Worker, WorkerDeps
 from securado.tools.mock import (
     MockActionBackend,
@@ -54,6 +57,7 @@ from securado.tools.mock import (
     build_mock_adapters,
     load_fixtures,
 )
+from securado.tools.rp360 import build_rp360_adapters
 
 
 @dataclass(frozen=True)
@@ -77,13 +81,16 @@ class LocalOptions:
     """Mock action backend; a fresh one when None."""
     wrap_adapter: Callable[[str, ToolAdapter], ToolAdapter] | None = None
     """Drill seam: wrap each tool adapter (by tool name), e.g. to inject faults."""
+    rp360: Rp360Client | None = None
+    """RP360 mode (ADR-0033): RP360 is the case system and the only tool backend.
+    No mock tool is offered, so agents never mix mock evidence with real data."""
 
 
 @dataclass(frozen=True)
 class LocalStack:
     executor: DurableExecutor
     audit: AuditSink
-    riskpulse: MockRiskPulse
+    riskpulse: RiskPulseClient
     backend: MockActionBackend
     tools: RegistryToolGateway
     llm: LLMGateway
@@ -137,15 +144,23 @@ def build_local_stack(
             approval_store, action_store, executor, audit, ids, clock, opts.approval_config
         )
     )
-    riskpulse = MockRiskPulse(clock)
     backend = opts.backend or MockActionBackend()
-    adapters = build_mock_adapters(
-        fixtures=opts.fixtures or load_fixtures(configs / "mock" / "fixtures.yaml"),
-        riskpulse=riskpulse,
-        backend=backend,
-        ids=ids,
-        clock=clock,
-    )
+    riskpulse: RiskPulseClient
+    if opts.rp360 is not None:
+        rp360_case = Rp360RiskPulse(opts.rp360, clock)
+        riskpulse = rp360_case
+        adapters = build_rp360_adapters(
+            client=opts.rp360, riskpulse=rp360_case, ids=ids, clock=clock
+        )
+    else:
+        riskpulse = MockRiskPulse(clock)
+        adapters = build_mock_adapters(
+            fixtures=opts.fixtures or load_fixtures(configs / "mock" / "fixtures.yaml"),
+            riskpulse=riskpulse,
+            backend=backend,
+            ids=ids,
+            clock=clock,
+        )
     if opts.wrap_adapter is not None:
         adapters = {name: opts.wrap_adapter(name, a) for name, a in adapters.items()}
     tools = RegistryToolGateway(
