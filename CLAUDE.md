@@ -17,8 +17,9 @@
 ## Stack
 Python 3.12, uv, FastAPI, Pydantic v2, ruff, mypy --strict, pytest, hypothesis,
 PostgreSQL, Redis, OpenTelemetry, structlog, official MCP SDK.
-LLM: Claude Sonnet on AWS Bedrock via LLMClient; region pinned, no
-cross-region inference (Oman residency).
+LLM: Claude Sonnet on AWS Bedrock via LLMClient; region pinned (us-east-1).
+Only that region's own geography profile (us.) may be used, never global.
+(ADR-0004, ADR-0030).
 
 ## IDs
 Own IDs are prefixed ULIDs (run_, tsk_, apr_ ...). External IDs (RiskPulse)
