@@ -1,4 +1,4 @@
-.PHONY: install dev test test-int load lint fmt typecheck eval audit-verify clean
+.PHONY: install dev test test-int load lint fmt typecheck eval audit-verify rp360-run rp360-replay clean
 
 install:
 	uv sync --all-extras
@@ -31,7 +31,7 @@ typecheck:
 
 # Evals (ADR-0028): the dataset in fixtures/use_cases and evals/cases, scored
 # and gated by evals/thresholds.yaml. Report: build/eval/report.{json,md}.
-# EVAL_MODEL=bedrock once the Bedrock client exists (B-202).
+# EVAL_MODEL=bedrock runs Claude Sonnet on Bedrock (ADR-0030).
 EVAL_MODEL ?= scripted
 eval:
 	uv run python -m securado.evals --model $(EVAL_MODEL)
@@ -40,6 +40,14 @@ eval:
 # SECURADO_DATABASE_URL. AUDIT_VERIFY_ARGS=--full re-checks from genesis.
 audit-verify:
 	uv run python -m securado.audit.verify_job $(AUDIT_VERIFY_ARGS)
+
+# Agents on a real RP360 (ADR-0034); needs the RP360 and Bedrock settings in
+# .env. RP360_ARGS e.g. --limit 3 --approver "Your Name" (run) or --limit 50 (replay).
+rp360-run:
+	uv run python -m securado.runtime.rp360_cli run $(RP360_ARGS)
+
+rp360-replay:
+	uv run python -m securado.runtime.rp360_cli replay $(RP360_ARGS)
 
 clean:
 	rm -rf .pytest_cache .mypy_cache .ruff_cache dist

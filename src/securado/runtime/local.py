@@ -84,6 +84,8 @@ class LocalOptions:
     rp360: Rp360Client | None = None
     """RP360 mode (ADR-0033): RP360 is the case system and the only tool backend.
     No mock tool is offered, so agents never mix mock evidence with real data."""
+    rp360_read_only: bool = False
+    """Replay mode (ADR-0034): RP360 read tools only."""
 
 
 @dataclass(frozen=True)
@@ -150,7 +152,11 @@ def build_local_stack(
         rp360_case = Rp360RiskPulse(opts.rp360, clock)
         riskpulse = rp360_case
         adapters = build_rp360_adapters(
-            client=opts.rp360, riskpulse=rp360_case, ids=ids, clock=clock
+            client=opts.rp360,
+            riskpulse=rp360_case,
+            ids=ids,
+            clock=clock,
+            read_only=opts.rp360_read_only,
         )
     else:
         riskpulse = MockRiskPulse(clock)

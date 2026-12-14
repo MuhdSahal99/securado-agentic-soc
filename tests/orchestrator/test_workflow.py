@@ -48,7 +48,7 @@ def with_nodes(*nodes):
 
 def test_shipped_workflows_load_and_route_by_source():
     catalog = load_workflows(ROOT / "configs" / "workflows", PROFILES, FUNCTIONS)
-    assert catalog.names() == ("malware_edr", "rp360_incident", "suspicious_login")
+    assert catalog.names() == ("malware_edr", "rp360_incident", "rp360_replay", "suspicious_login")
     ids, clock = SequentialIdFactory(), FrozenClock(START)
 
     def incident(source):
@@ -66,6 +66,7 @@ def test_shipped_workflows_load_and_route_by_source():
     assert catalog.select(incident("crowdstrike")).name == "malware_edr"
     assert catalog.select(incident("unknown")).name == "malware_edr"  # the default
     assert catalog.select(incident("rp360")).name == "rp360_incident"
+    assert catalog.select(incident("rp360_replay")).name == "rp360_replay"
     rp360 = catalog.get("rp360_incident")
     assert rp360.node("verdict").role is Role.VERDICT
     assert rp360.node("review").next == ("verdict",)

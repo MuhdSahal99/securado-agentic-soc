@@ -36,6 +36,7 @@ Every file in the repo with a one-line purpose. **(P3)** marks files added in Ph
 - `configs/tools/writes.yaml` **(P3)**: Write tools. All idempotent; the policy engine gates each call (configs/policies)
 - `configs/workflows/malware_edr.yaml` **(P5)**: Use case 2 workflow: triage, host investigation and scope in parallel, validate, report
 - `configs/workflows/rp360_incident.yaml` **(P7)**: RP360 incidents end to end: claim, triage, investigate, validate, verdict (approved), report
+- `configs/workflows/rp360_replay.yaml` **(P7)**: Read-only replay of a closed RP360 incident: triage, investigate, validate
 - `configs/workflows/suspicious_login.yaml` **(P5)**: Use case 1 workflow: triage, compromise vs travel, validation loop, review, report
 
 ## docs
@@ -75,6 +76,7 @@ Every file in the repo with a one-line purpose. **(P3)** marks files added in Ph
 - `docs/decisions/ADR-0031-rp360-as-riskpulse.md` **(P7)**: ADR-0031: RP360 is the RiskPulse system of record, over HTTP
 - `docs/decisions/ADR-0032-rp360-agent-tools.md` **(P7)**: ADR-0032: RP360 agent tools, the verdict role, human-approved verdicts
 - `docs/decisions/ADR-0033-rp360-workflow.md` **(P7)**: ADR-0033: the RP360 workflow from queue to submitted report
+- `docs/decisions/ADR-0034-rp360-replay-and-cli.md` **(P7)**: ADR-0034: read-only replay scoring on closed RP360 incidents, and the run command
 - `docs/manifest.md` **(P3)**: This file: every file with its purpose
 - `docs/phase5-summary.md` **(P5)**: Phase 5 summary: what was built, how a case flows, how to check it, known gaps
 - `docs/phase6-summary.md` **(P6)**: Phase 6 summary: what was built, what hardening found, how to check it, known gaps
@@ -88,6 +90,7 @@ Every file in the repo with a one-line purpose. **(P3)** marks files added in Ph
 - `fixtures/incidents/impossible_travel.json`: Sample incident fixture
 - `fixtures/injection/corpus.yaml` **(P6)**: Prompt-injection corpus: attacks per channel plus benign SOC data (ADR-0024)
 - `fixtures/rp360/scanner_false_positive.yaml` **(P7)**: RP360 end-to-end fixture: scanner false positive, scripted replies per node
+- `fixtures/rp360/replay_scanner.yaml` **(P7)**: RP360 replay fixture: closed scanner incident, scripted read-only replies
 - `fixtures/use_cases/impossible_travel.yaml` **(P5)**: Use case 1 fixture: incident, case, expected verdict and scripted model replies per node
 - `fixtures/use_cases/malware_on_host.yaml` **(P5)**: Use case 2 fixture: EDR alert with an injection attempt, expected verdict, scripted replies
 
@@ -127,6 +130,7 @@ Every file in the repo with a one-line purpose. **(P3)** marks files added in Ph
 - `src/securado/contracts/tool_call.py`: ToolCall and ToolResult: one request through the Tool Gateway and its outcome
 - `src/securado/evals/__init__.py` **(P6)**: Evals: score agent behaviour on a fixed dataset (ADR-0028)
 - `src/securado/evals/__main__.py` **(P6)**: make eval: run the dataset, write the report, fail on a breach
+- `src/securado/evals/rp360_replay.py` **(P7)**: Replay closed RP360 incidents and score verdicts against the analyst's close code
 - `src/securado/evals/dataset.py` **(P6)**: Eval and use-case case model and loader
 - `src/securado/evals/runner.py` **(P6)**: Run a case through the real stack with simulated reviewers; collect the trace
 - `src/securado/evals/scoring.py` **(P6)**: Per-case scores, summary, thresholds and the report
@@ -193,10 +197,12 @@ Every file in the repo with a one-line purpose. **(P3)** marks files added in Ph
 - `src/securado/riskpulse_client/rp360/fake.py` **(P7)**: In-memory fake RP360 (state machine, versions, idempotency, verdict rules) for tests and local runs
 - `src/securado/riskpulse_client/rp360/http.py` **(P7)**: RP360 HTTP transport; maps RP360 error codes to our errors
 - `src/securado/riskpulse_client/rp360/intake.py` **(P7)**: RP360 queue rows and observables as intake fields
+- `src/securado/riskpulse_client/rp360/replay.py` **(P7)**: Closed RP360 incidents for replay and their analyst close labels
 - `src/securado/riskpulse_client/rp360/riskpulse.py` **(P7)**: RiskPulseClient over RP360: incident to case, note events to notes
 
 - `src/securado/runtime/__init__.py` **(P3)**: Composition roots: wire real components behind their interfaces
 - `src/securado/runtime/local.py` **(P3)**: Local stack: the real harness and all three gateways over in-memory stores and mock tools
+- `src/securado/runtime/rp360_cli.py` **(P7)**: make rp360-run / rp360-replay: agents on a real RP360, with an approval prompt
 - `src/securado/runtime/worker.py` **(P5)**: Worker: leases runs, sends orchestrator runs to the orchestrator and others to the harness
 - `src/securado/tools/__init__.py` **(P3)**: Tool backends package
 - `src/securado/tools/mock/__init__.py` **(P3)**: Mock tool adapters for every manifest in configs/tools (Phase 3 batch 3)
@@ -306,6 +312,7 @@ Every file in the repo with a one-line purpose. **(P3)** marks files added in Ph
 - `tests/test_smoke.py`: Import smoke test
 - `tests/use_cases/test_fixtures.py` **(P5)**: Use-case fixtures are valid, route correctly and have mock tool answers
 - `tests/use_cases/test_rp360_flow.py` **(P7)**: RP360 end to end on the fake RP360: queue to approved verdict to submitted report
+- `tests/use_cases/test_rp360_replay.py` **(P7)**: Replay scoring, read-only replay stack, and the run command's approval prompt
 - `tests/use_cases/test_use_cases.py` **(P5)**: Use cases 1 and 2 end to end on the in-memory stack
 - `tests/use_cases/test_use_cases_postgres.py` **(P5)**: Use cases 1 and 2 end to end on Postgres stores (integration)
 - `tests/use_cases/use_case_suite.py` **(P5)**: The end-to-end scenario and its checks, shared by both backends

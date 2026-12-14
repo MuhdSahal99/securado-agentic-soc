@@ -73,6 +73,7 @@ Every TODO in code must have an entry here. Grouped by the phase that owns it.
 - **B-601** Real RiskPulse adapter, mapping RiskPulse fields and statuses only inside `riskpulse_client/`. RP360 client and RiskPulseClient done in Phase 7 Batch 2 (ADR-0031).
 - **B-603** First live Bedrock call: AWS credentials and Claude Sonnet 5.5 model access in the account, then `make eval EVAL_MODEL=bedrock` (feeds B-559).
 - **B-606** RP360 tools for investigation marks and link decisions (`/v3/investigate/{id}/marks`, `/links`), and verdict corrections, once the base flow runs live.
+- **B-607** Durable RP360 runs: Postgres stores and the approvals API instead of the in-memory CLI stack, so a run parked on an approval survives a restart; a scheduled poller.
 - **B-605** First run against the real RP360 bundle: check the fake's assumptions (note events carry `payload.text`, escalation and response-action routes take no `expected_version`, report step bodies) and fix the fake and client where they differ.
 - **B-604** Confirm Bedrock prices for Claude Sonnet 5.5 in the account and update `configs/llm/models.bedrock.yaml` (cost budgets use them).
 

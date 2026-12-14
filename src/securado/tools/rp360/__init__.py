@@ -19,16 +19,25 @@ __all__ = ["HIDDEN_KEYS", "READS", "WRITES", "build_rp360_adapters", "scrub"]
 
 
 def build_rp360_adapters(
-    *, client: Rp360Client, riskpulse: Rp360RiskPulse, ids: IdFactory, clock: Clock
+    *,
+    client: Rp360Client,
+    riskpulse: Rp360RiskPulse,
+    ids: IdFactory,
+    clock: Clock,
+    read_only: bool = False,
 ) -> dict[str, ToolAdapter]:
-    """Every rp360.* tool, plus the generic case tools backed by RP360."""
-    notes = CaseNoteAdapter(riskpulse)
+    """Every rp360.* tool, plus the generic case tools backed by RP360.
+
+    ``read_only`` (replay of closed incidents, ADR-0034) offers no write tool at
+    all, so nothing an agent proposes can change RP360.
+    """
     adapters: dict[str, ToolAdapter] = {
         "case.get": CaseGetAdapter(riskpulse),
         "case.timeline": CaseTimelineAdapter(riskpulse),
-        "case.add_note": notes,
-        "case.propose_finding": notes,
     }
     adapters |= build_read_adapters(client, ids, clock)
-    adapters |= build_write_adapters(client)
+    if not read_only:
+        notes = CaseNoteAdapter(riskpulse)
+        adapters |= {"case.add_note": notes, "case.propose_finding": notes}
+        adapters |= build_write_adapters(client)
     return adapters

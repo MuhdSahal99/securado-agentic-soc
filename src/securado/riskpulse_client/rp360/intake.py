@@ -67,15 +67,19 @@ def assertion(row: Mapping[str, Any], brief: object) -> str:
 
 
 def intake_fields(
-    row: Mapping[str, Any], brief: object, observables: object, pipeline_id: str
+    row: Mapping[str, Any],
+    brief: object,
+    observables: object,
+    pipeline_id: str,
+    source: str = SOURCE,
 ) -> dict[str, Any]:
     """Fields for an IncidentIntake. One run per incident episode (dedupe key)."""
     incident_id = str(row["id"])
     return {
         "riskpulse_case_id": incident_id,
-        "source": SOURCE,
+        "source": source,
         "raw_assertion": assertion(row, brief),
         "severity": map_severity(row.get("severity")),
         "entities": entities(observables),
-        "dedupe_key": f"rp360:{pipeline_id}:{incident_id}:ep{int(row.get('episode') or 1)}",
+        "dedupe_key": f"{source}:{pipeline_id}:{incident_id}:ep{int(row.get('episode') or 1)}",
     }
