@@ -33,6 +33,12 @@ class UpstreamUnavailableError(RetryableError):
     code = "upstream_unavailable"
 
 
+class ActionIncompleteError(RetryableError):
+    """An approved action failed in a way that may succeed on retry (ADR-0026)."""
+
+    code = "action_incomplete"
+
+
 class RateLimitedError(RetryableError):
     code = "rate_limited"
 

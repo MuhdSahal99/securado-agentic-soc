@@ -22,6 +22,7 @@ from securado.audit.writer import AuditSink
 from securado.common.canonical import canonical_json, sha256_hex
 from securado.common.clock import Clock
 from securado.common.errors import (
+    ActionIncompleteError,
     BudgetExceededError,
     ConfigurationError,
     FencingTokenRejectedError,
@@ -78,7 +79,12 @@ def _verify(
     """Check a delegated task's final answer against its role's output schema."""
     if profile.output_schema is None or not requires_structured_output(profile, task):
         return None, ()
-    output, errors = verify_output(final, profile.output_schema, state.evidence_ids)
+    succeeded = {
+        r.tool_name for s in state.steps for r in s.tool_results if r.status is ToolStatus.SUCCESS
+    }
+    output, errors = verify_output(
+        final, profile.output_schema, state.evidence_ids, profile.claims, succeeded
+    )
     return output, tuple(errors)
 
 
@@ -148,8 +154,27 @@ class AgentHarness:
                 )
             except SecuradoError as exc:
                 if exc.retryable:
+                    self._attempt_failed(ctx, lease, task, exc)
                     raise
                 return self._finish(ctx, lease, state, RunState.FAILED, f"error: {exc.code}")
+
+    def _attempt_failed(
+        self, ctx: TenantContext, lease: Lease, task: Task, exc: SecuradoError
+    ) -> None:
+        """Make a retryable failure visible: the executor retries, or fails the run when
+        this was the last attempt (rule 7)."""
+        attempts = task.budget.max_retries + 1
+        self._d.audit.append(
+            ctx,
+            action="run.attempt_failed",
+            payload={
+                "code": exc.code,
+                "attempt": lease.attempt,
+                "max_attempts": attempts,
+                "exhausted": lease.attempt >= attempts,
+            },
+            run_id=lease.run_id,
+        )
 
     def _restore(self, ctx: TenantContext, lease: Lease, task: Task) -> HarnessState:
         checkpoint = self._d.executor.latest_checkpoint(ctx, lease.run_id)
@@ -412,6 +437,7 @@ class AgentHarness:
                 "summary": invocation.summary[:MAX_TOOL_SUMMARY],
                 "evidence_ids": tuple(e.id for e in invocation.evidence),
                 "error_code": invocation.result.error_code,
+                "retryable": invocation.result.retryable,
                 "approval_id": approval_id,
                 "guard_flags": tuple(flags),
             }
@@ -526,7 +552,7 @@ class AgentHarness:
             include={"tool_use_id", "tool_name", "args_hash", "decision", "rule_id"}
         )
         key = f"{lease.run_id}:approved:{approval_id}"
-        return await self._invoke(
+        done = await self._invoke(
             ctx,
             lease,
             use=use,
@@ -535,6 +561,15 @@ class AgentHarness:
             idempotency_key=key,
             approval_id=approval_id,
         )
+        if done.retryable:
+            # A human approved this action, so it must not quietly become an error the
+            # model reads past. Leave the record pending in the checkpoint and let the
+            # executor retry the run; the idempotency key makes a repeat safe (ADR-0026).
+            raise ActionIncompleteError(
+                "approved action did not complete",
+                details={"approval_id": approval_id, "code": done.error_code or ""},
+            )
+        return done
 
     def _checkpoint(
         self, ctx: TenantContext, lease: Lease, state: HarnessState, step: StepRecord

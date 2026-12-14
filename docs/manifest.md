@@ -63,6 +63,7 @@ Every file in the repo with a one-line purpose. **(P3)** marks files added in Ph
 - `docs/decisions/ADR-0023-incident-intake-and-hypotheses.md` **(P5)**: ADR-0023: incident intake API and the Hypothesis Engine stub
 - `docs/decisions/ADR-0024-guardrails-for-untrusted-text.md` **(P6)**: ADR-0024: guardrails for untrusted text
 - `docs/decisions/ADR-0025-tenant-isolation-suite.md` **(P6)**: ADR-0025: tenant isolation suite; a foreign id looks unknown
+- `docs/decisions/ADR-0026-failure-drills.md` **(P6)**: ADR-0026: failure drills, and what failure must look like
 - `docs/manifest.md` **(P3)**: This file: every file with its purpose
 - `docs/phase5-summary.md` **(P5)**: Phase 5 summary: what was built, how a case flows, how to check it, known gaps
 
@@ -193,6 +194,13 @@ Every file in the repo with a one-line purpose. **(P3)** marks files added in Ph
 - `tests/contracts/test_case_evidence_hypothesis.py`: Case, evidence and hypothesis contract tests
 - `tests/contracts/test_run.py`: Run state machine and fencing tests
 - `tests/contracts/test_tool_approval_action_audit.py`: Tool call, approval, action and audit contract tests
+- `tests/drills/conftest.py` **(P6)**: Puts the use-case helpers on the path for drills
+- `tests/drills/drill_support.py` **(P6)**: Fault injection behind the real interfaces: crashing workers, faulty model, adapters and backend
+- `tests/drills/test_drills_postgres.py` **(P6)**: Crash drills on the Postgres executor and stores (integration)
+- `tests/drills/test_llm_outage.py` **(P6)**: Model provider blips, failed calls and a long outage
+- `tests/drills/test_riskpulse_down.py` **(P6)**: RiskPulse down at intake and mid-workflow
+- `tests/drills/test_tool_timeouts.py` **(P6)**: Read and approved-write timeouts, including a write that ran but timed out
+- `tests/drills/test_worker_crash.py` **(P6)**: A worker dies at every model call, and right after the response ran
 - `tests/executor/conftest.py`: Executor fixtures (memory and Postgres)
 - `tests/executor/executor_contract.py`: Behaviour every DurableExecutor must have. Run against each implementation
 - `tests/executor/test_memory_executor.py`: The shared executor contract, run against InMemoryExecutor

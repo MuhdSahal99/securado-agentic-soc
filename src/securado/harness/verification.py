@@ -3,6 +3,9 @@
 A delegated task must end with a JSON object that matches its role's output
 schema, and every evidence id it cites must have been collected in this run.
 Citations are any string values under keys ending in ``evidence_ids``. A
+claim such as ``note_added: true`` must be backed by a successful call of the
+tool the role profile names for it (``claims``), so a failed write cannot be
+reported as done (ADR-0026). A
 rejected answer is sent back to the model with the reasons; after a few
 rejections the run fails and escalates (termination.py).
 """
@@ -47,7 +50,11 @@ def parse_answer(text: str) -> JsonValue:
 
 
 def verify_output(
-    text: str, schema: Mapping[str, JsonValue], evidence_ids: Collection[str]
+    text: str,
+    schema: Mapping[str, JsonValue],
+    evidence_ids: Collection[str],
+    claims: Mapping[str, str] | None = None,
+    succeeded: Collection[str] = (),
 ) -> tuple[JsonValue, list[str]]:
     """Return the parsed output and a list of problems (empty when accepted)."""
     try:
@@ -61,4 +68,7 @@ def verify_output(
     if unknown:
         shown = ", ".join(unknown[:MAX_REPORTED])
         problems.append(f"cites evidence ids not collected in this run: {shown}")
+    for field, tool in (claims or {}).items():
+        if output.get(field) and tool not in succeeded:
+            problems.append(f"{field} is claimed but {tool} did not succeed in this run")
     return output, problems[:MAX_REPORTED]

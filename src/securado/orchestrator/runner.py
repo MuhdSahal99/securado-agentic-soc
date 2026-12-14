@@ -39,6 +39,7 @@ from securado.contracts.task import Budget, Role, Task
 from securado.executor.interface import DurableExecutor, Lease, RunRecord, RunUsage
 from securado.harness.tracing import AttrValue, RunTracer, SpanName
 from securado.orchestrator.actions import ActionDeps, RoundActions
+from securado.orchestrator.delegation import ChildStatus
 from securado.orchestrator.functions import STEP_FUNCTIONS, StepFunction
 from securado.orchestrator.graph import PassResult, run_pass
 from securado.orchestrator.reconcile import reconcile
@@ -226,7 +227,16 @@ class Orchestrator:
             outcome, reason = Outcome.ESCALATE, "; ".join(result.halts)[:500]
         else:
             outcome, reason = result.outcomes[0], f"reached {result.path[-1]}"
-        if outcome is Outcome.ESCALATE:
+        failed = [r for r in state.results.values() if r.status is ChildStatus.FAILED]
+        if failed:
+            # A failed child (say the case note was never written) needs a person,
+            # even when the verdict itself stands (rule 7).
+            extra = tuple(
+                {"child_failed": r.node_id, "run_id": r.run_id, "reason": r.reason or ""}
+                for r in failed
+            )
+            verdict = verdict.model_copy(update={"issues": (*verdict.issues, *extra)})
+        if outcome is Outcome.ESCALATE or failed:
             verdict = verdict.model_copy(update={"escalate": True})
         final = state.model_copy(
             update={
@@ -250,6 +260,7 @@ class Orchestrator:
                 "agreement": verdict.agreement.value,
                 "escalate": verdict.escalate,
                 "reason": reason,
+                "failed_children": [r.run_id for r in failed],
             },
         )
         return self._outcome(run.id, run.state, reason, final)
