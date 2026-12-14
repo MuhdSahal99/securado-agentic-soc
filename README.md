@@ -18,4 +18,6 @@ See `docs/architecture.md`. Decisions live in `docs/decisions/`,
 open work in `docs/backlog.md`.
 
 ## Status
-Phase 1 (Foundation) and Phase 2 (harness core) complete. Phase 3 (gateways) is next.
+Phases 1 to 5 built: foundation, harness core, gateways, approvals and MCP,
+orchestrator and roles. Phase 5 is awaiting review (see
+`docs/phase5-summary.md`); Phase 6 (hardening) has not started.
