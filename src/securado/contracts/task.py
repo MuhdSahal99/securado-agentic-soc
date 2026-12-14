@@ -14,6 +14,8 @@ class Role(StrEnum):
     TRIAGE = "triage"
     INVESTIGATION = "investigation"
     VERDICT_VALIDATION = "verdict_validation"
+    VERDICT = "verdict"
+    """Signs the verdict in RP360 after validation; signing needs an approval (ADR-0032)."""
     COMMUNICATION = "communication"
     ORCHESTRATOR = "orchestrator"
     """Runs a workflow (orchestrator/); never a delegated role, has no tools."""

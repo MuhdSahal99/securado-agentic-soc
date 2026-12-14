@@ -22,6 +22,7 @@ Every file in the repo with a one-line purpose. **(P3)** marks files added in Ph
 - `configs/agents/communication.yaml` **(P5)**: Communication role profile: analyst summary and case note, no execution rights
 - `configs/agents/investigation.yaml`: Investigation role profile (spec section 6). Versioned: bump version on any change
 - `configs/agents/triage.yaml` **(P5)**: Triage role profile: classify, prioritise, build context; never response tools
+- `configs/agents/verdict.yaml` **(P7)**: Verdict role profile: triage complete, then proposes the RP360 verdict for human approval
 - `configs/agents/verdict_validation.yaml` **(P5)**: Verdict Validation role profile: independently challenge a verdict and its citations
 - `configs/hypotheses/seeds.yaml` **(P5)**: Hypothesis Engine stub: reviewed competing hypotheses per alert family (ADR-0023)
 - `configs/llm/models.yaml` **(P3)**: LLM Gateway routing, limits and prices (ADR-0010)
@@ -31,6 +32,7 @@ Every file in the repo with a one-line purpose. **(P3)** marks files added in Ph
 - `configs/policies/default.yaml`: Default permission and approval policy (spec section 9)
 - `configs/tools/enrichment.yaml` **(P3)**: Context and enrichment read tools (CTI, graph and ML start as tools, spec section 7)
 - `configs/tools/evidence.yaml` **(P3)**: Evidence and case read tools. Reviewed manifests only (ADR-0008)
+- `configs/tools/rp360.yaml` **(P7)**: RP360 tool manifests: 14 reads, 13 writes, verdict/escalation/response need approval
 - `configs/tools/writes.yaml` **(P3)**: Write tools. All idempotent; the policy engine gates each call (configs/policies)
 - `configs/workflows/malware_edr.yaml` **(P5)**: Use case 2 workflow: triage, host investigation and scope in parallel, validate, report
 - `configs/workflows/suspicious_login.yaml` **(P5)**: Use case 1 workflow: triage, compromise vs travel, validation loop, review, report
@@ -70,6 +72,7 @@ Every file in the repo with a one-line purpose. **(P3)** marks files added in Ph
 - `docs/decisions/ADR-0029-audit-verify-job.md` **(P6)**: ADR-0029: audit chain verify job with anchors and an alert
 - `docs/decisions/ADR-0030-bedrock-claude-sonnet.md` **(P7)**: ADR-0030: Claude Sonnet 5.5 on Bedrock in us-east-1 via the Anthropic SDK, US profile only
 - `docs/decisions/ADR-0031-rp360-as-riskpulse.md` **(P7)**: ADR-0031: RP360 is the RiskPulse system of record, over HTTP
+- `docs/decisions/ADR-0032-rp360-agent-tools.md` **(P7)**: ADR-0032: RP360 agent tools, the verdict role, human-approved verdicts
 - `docs/manifest.md` **(P3)**: This file: every file with its purpose
 - `docs/phase5-summary.md` **(P5)**: Phase 5 summary: what was built, how a case flows, how to check it, known gaps
 - `docs/phase6-summary.md` **(P6)**: Phase 6 summary: what was built, what hardening found, how to check it, known gaps
@@ -186,6 +189,7 @@ Every file in the repo with a one-line purpose. **(P3)** marks files added in Ph
 - `src/securado/riskpulse_client/rp360/fake.py` **(P7)**: In-memory fake RP360 (state machine, versions, idempotency, verdict rules) for tests and local runs
 - `src/securado/riskpulse_client/rp360/http.py` **(P7)**: RP360 HTTP transport; maps RP360 error codes to our errors
 - `src/securado/riskpulse_client/rp360/riskpulse.py` **(P7)**: RiskPulseClient over RP360: incident to case, note events to notes
+
 - `src/securado/runtime/__init__.py` **(P3)**: Composition roots: wire real components behind their interfaces
 - `src/securado/runtime/local.py` **(P3)**: Local stack: the real harness and all three gateways over in-memory stores and mock tools
 - `src/securado/runtime/worker.py` **(P5)**: Worker: leases runs, sends orchestrator runs to the orchestrator and others to the harness
@@ -194,6 +198,9 @@ Every file in the repo with a one-line purpose. **(P3)** marks files added in Ph
 - `src/securado/tools/mock/fixtures.py` **(P3)**: Fixture data for mock read tools, per tenant (configs/mock/fixtures.yaml)
 - `src/securado/tools/mock/reads.py` **(P3)**: Fixture-backed adapters for read tools, and RiskPulse-backed case reads
 - `src/securado/tools/mock/writes.py` **(P3)**: Mock write tools that dedupe on idempotency key and refuse stale fencing tokens
+- `src/securado/tools/rp360/__init__.py` **(P7)**: RP360 tool adapters, plus case tools backed by RP360 (ADR-0032)
+- `src/securado/tools/rp360/reads.py` **(P7)**: RP360 read tools: bounded views with evidence; analyst close code removed
+- `src/securado/tools/rp360/writes.py` **(P7)**: RP360 write tools: commands, verdict, escalation, response request, report
 
 ## tests
 
@@ -241,6 +248,7 @@ Every file in the repo with a one-line purpose. **(P3)** marks files added in Ph
 - `tests/gateways/test_mcp_client.py` **(P4)**: MCP client tests against a real external MCP server
 - `tests/gateways/test_mcp_server.py` **(P4)**: MCP server tests over a real MCP client session
 - `tests/gateways/test_mock_tools.py` **(P3)**: Every manifest tool, through the real RegistryToolGateway, backed by mocks
+- `tests/gateways/test_rp360_tools.py` **(P7)**: RP360 tools through the real Tool Gateway against the fake RP360
 - `tests/gateways/test_tool_gateway.py` **(P3)**: Tool Gateway tests (schema, authz, idempotency, fencing, limits)
 - `tests/gateways/test_tool_registry.py` **(P3)**: Tool registry and manifest validation tests
 - `tests/gateways/tool_support.py` **(P3)**: Builds a real RegistryToolGateway over in-memory stores and scripted adapters

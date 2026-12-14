@@ -1,6 +1,6 @@
 # Investigation role profile (spec section 6). Versioned: bump version on any change.
 role: investigation
-version: "0.3.0"
+version: "0.4.0"
 model_tier: standard
 risk_ceiling: destructive   # may PROPOSE any action; policy and approvals decide
 system_prompt: |
@@ -21,9 +21,30 @@ allowed_tools:
   - response.disable_account
   - response.isolate_host
   - response.block_indicator
+  - rp360.incident.get
+  - rp360.incident.brief
+  - rp360.incident.observables
+  - rp360.incident.timeline
+  - rp360.incident.related
+  - rp360.incident.events
+  - rp360.entity.search
+  - rp360.entity.context
+  - rp360.knowledge.observable
+  - rp360.reference
+  - rp360.incident.summary
+  - rp360.incident.tuning_evidence
+  - rp360.investigate.pivot
+  - rp360.search
+  - rp360.incident.note
+  - rp360.observable.verdict
+  - rp360.incident.hold
+  - rp360.incident.release_hold
+  - rp360.incident.severity
+  - rp360.escalation.open
+  - rp360.response.request
 # Scopes the agent holds at the Tool Gateway. Narrower than the tool list on
 # purpose: a tool needs both an allow-list entry and its manifest's scopes.
-scopes: [evidence:read, case:read, case:write, enrichment:read, response:read, response:execute]
+scopes: [evidence:read, case:read, case:write, enrichment:read, response:read, response:execute, rp360:read, rp360:write]
 budget:
   max_steps: 20
   max_tokens: 200000

@@ -38,7 +38,7 @@ def manifest(**overrides: Any) -> dict[str, Any]:
 
 def test_real_configs_load() -> None:
     registry = load_registry(CONFIG_DIR)
-    assert len(registry.names()) == 17
+    assert len(registry.names()) == 17 + 27  # 27 rp360.* tools (ADR-0032)
     assert registry.names() == tuple(sorted(registry.names()))
     isolate = registry.get("response.isolate_host")
     assert isolate is not None

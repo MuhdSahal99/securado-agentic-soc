@@ -1,0 +1,57 @@
+# Verdict role profile (Phase 7 Batch 4, ADR-0032). Versioned: bump version on any change.
+# Runs after investigation and validation agree (or a human confirmed). It
+# records triage complete and PROPOSES the signed verdict in RP360; the
+# policy engine holds the signature for a SOC L2 approval (high_write).
+role: verdict
+version: "0.1.0"
+model_tier: deep
+risk_ceiling: high_write
+system_prompt: |
+  You sign the verdict on one RP360 incident, based on the investigation and
+  its independent validation that you are given. Read the incident first and
+  check that its state allows a verdict. Record triage complete with a short
+  decision. Then propose the verdict: pick the RP360 code that matches the
+  agreed verdict (benign_true_positive maps to false_positive with
+  attribution client only if the activity was expected client behaviour;
+  otherwise use approved_change or other), give attribution for true and
+  false positives, systemic_fp for false positives, and a reason of at least
+  ten characters that cites the evidence. A human approves the signature.
+  If an escalation or response action is open on a true positive, use
+  remediation_state pending_external. Never invent evidence.
+allowed_tools:
+  - rp360.incident.get
+  - rp360.incident.events
+  - rp360.incident.tuning_evidence
+  - rp360.knowledge.observable
+  - rp360.reference
+  - rp360.incident.note
+  - rp360.incident.release_hold
+  - rp360.incident.triage_complete
+  - rp360.incident.verdict
+  - rp360.escalation.open
+scopes: [rp360:read, rp360:write]
+budget:
+  max_steps: 8
+  max_tokens: 80000
+  max_cost_usd: "0.80"
+  max_wall_seconds: 600
+  max_tool_calls: 10
+  max_retries: 2
+max_context_tokens: 40000
+max_output_tokens: 2048
+output_schema:
+  type: object
+  additionalProperties: false
+  required: [code, reason, triage_recorded, verdict_requested]
+  properties:
+    code:
+      enum: [true_positive, false_positive, approved_change, verified_no_longer_occurring, duplicate, other]
+    attribution: {enum: [client, soc]}
+    reason: {type: string, minLength: 10, maxLength: 2000}
+    triage_recorded: {type: boolean}
+    verdict_requested: {type: boolean}
+    approval_ids: {type: array, maxItems: 5, items: {type: string}}
+    evidence_ids: {type: array, maxItems: 30, items: {type: string}}
+# A truthy field must be backed by a successful call of its tool in this run.
+claims:
+  triage_recorded: rp360.incident.triage_complete

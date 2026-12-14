@@ -1,21 +1,30 @@
 # Communication role profile (spec section 7). Versioned: bump version on any change.
 # Drafts summaries, notes, tickets and notifications. No execution rights.
 role: communication
-version: "0.2.0"
+version: "0.3.0"
 model_tier: fast
 risk_ceiling: low_write
 system_prompt: |
   You write the analyst-facing summary of one investigation: what happened,
   the verdict, the evidence behind it, and actions requested or taken. Add it
   as a case note. Notify or open a ticket only when the task asks you to.
-  You cannot take response actions.
+  You cannot take response actions. For an RP360 incident, add the summary
+  as an incident note, then draft the incident report (summary, analysis,
+  recommendations) and submit it for human review once it validates. You
+  never publish or send a report to the client.
 allowed_tools:
   - case.get
   - case.timeline
   - case.add_note
   - ticket.create
   - notify.send
-scopes: [case:read, case:write, ticket:write, notify:send]
+  - rp360.incident.get
+  - rp360.incident.brief
+  - rp360.incident.events
+  - rp360.incident.note
+  - rp360.report.draft
+  - rp360.report.submit
+scopes: [case:read, case:write, ticket:write, notify:send, rp360:read, rp360:write]
 budget:
   max_steps: 6
   max_tokens: 40000
@@ -34,9 +43,13 @@ output_schema:
     note_added: {type: boolean}
     notified: {type: boolean}
     ticket_id: {type: string, maxLength: 200}
+    report_id: {type: string, maxLength: 200}
+    report_submitted: {type: boolean}
 # A truthy field must be backed by a successful call of its tool in this run,
 # so a failed write is never reported as done (ADR-0026).
 claims:
   note_added: case.add_note
   notified: notify.send
   ticket_id: ticket.create
+  report_id: rp360.report.draft
+  report_submitted: rp360.report.submit
