@@ -3,7 +3,7 @@
 Every TODO in code must have an entry here. Grouped by the phase that owns it.
 
 ## Needs an owner decision
-- **B-001** Compliance sign-off for Bedrock in `us-east-1` (outside Oman). Until then, no real tenant data to the model. (ADR-0004)
+- **B-001** Compliance sign-off for Bedrock in `us-east-1` (outside Oman). Done 2026-12-14: owner approved `us-east-1` with the US geography profile only (ADR-0030).
 - **B-002** RiskPulse API: OpenAPI spec and sandbox access for the real adapter.
 - **B-003** Hypothesis Engine contract: final schema. Phase 5 ships `StubHypothesisEngine` with reviewed seeds per alert family (ADR-0023).
 - **B-004** Approver identities (SSO / IdP) and approval notification channel (Slack, Teams, email).
@@ -32,7 +32,7 @@ Every TODO in code must have an entry here. Grouped by the phase that owns it.
 
 ## Phase 3: gateways
 - **B-201** LLM Gateway around `LLMClient`: redaction, retries with backoff, fallback, hash-only logging. Done in Phase 3 Batch 4 (ADR-0010); jitter on backoff still open.
-- **B-202** Bedrock adapter, using the region pin and cross-region guard in `Settings`.
+- **B-202** Bedrock adapter, using the region pin and cross-region guard in `Settings`. Done in Phase 7 Batch 1 (ADR-0030).
 - **B-203** Tool Gateway and registry from `configs/tools/*.yaml`. Registry and manifests done in Phase 3 Batch 1 (ADR-0008); `RegistryToolGateway` in Batch 2 (ADR-0009).
 - **B-204** Postgres idempotency store for tool writes (today: in-memory, single process). Must reserve keys atomically across workers.
 - **B-205** Shared per-tenant rate limiter (Redis) for tool and LLM calls, replacing the in-process token bucket.
@@ -70,7 +70,9 @@ Every TODO in code must have an entry here. Grouped by the phase that owns it.
 - **B-560** Route `alert.*` logs (audit chain broken, and later others) to the on-call channel, and schedule `make audit-verify` (incremental hourly, full daily) in deployed environments.
 
 ## Phase 7: real integrations
-- **B-601** Real RiskPulse adapter, mapping RiskPulse fields and statuses only inside `riskpulse_client/`.
+- **B-601** Real RiskPulse adapter, mapping RiskPulse fields and statuses only inside `riskpulse_client/`. Waits on B-002.
+- **B-603** First live Bedrock call: AWS credentials and Claude Sonnet 5.5 model access in the account, then `make eval EVAL_MODEL=bedrock` (feeds B-559).
+- **B-604** Confirm Bedrock prices for Claude Sonnet 5.5 in the account and update `configs/llm/models.bedrock.yaml` (cost budgets use them).
 
 ## Developer experience
 - **B-901** Optional `.env` loading for local runs (settings read the process environment only today).

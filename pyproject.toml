@@ -21,6 +21,9 @@ dependencies = [
 
 [project.optional-dependencies]
 db = ["psycopg[binary]>=3.2,<4", "redis>=5.0,<6"]
+bedrock = [
+    "anthropic[bedrock]>=2.20.0",
+]
 
 [dependency-groups]
 dev = [

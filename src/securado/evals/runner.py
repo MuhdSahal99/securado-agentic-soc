@@ -24,6 +24,7 @@ from securado.contracts.tool_call import RiskClass
 from securado.evals.dataset import EvalCase
 from securado.executor.interface import DEFAULT_LEASE_SECONDS
 from securado.gateways.llm.client import LLMClient
+from securado.gateways.llm.config import LLMGatewayConfig
 from securado.harness.state import HarnessState, ToolStatus
 from securado.harness.tracing import in_memory_tracer
 from securado.orchestrator.intake import IncidentIntake, OrchestrationView
@@ -85,7 +86,12 @@ def case_fixtures(root: Path, case: EvalCase) -> MockFixtures:
     return MockFixtures.model_validate({"tenants": base})
 
 
-def run_case(case: EvalCase, root: Path, make_client: ClientFactory) -> CaseTrace:
+def run_case(
+    case: EvalCase,
+    root: Path,
+    make_client: ClientFactory,
+    llm_config: LLMGatewayConfig | None = None,
+) -> CaseTrace:
     started = time.perf_counter()
     clock = FrozenClock(datetime(2026, 6, 1, 9, tzinfo=UTC))
     tracer, _ = in_memory_tracer()
@@ -101,7 +107,7 @@ def run_case(case: EvalCase, root: Path, make_client: ClientFactory) -> CaseTrac
         clock=clock,
         tracer=tracer,
         sleep=sleep,
-        options=LocalOptions(fixtures=case_fixtures(root, case)),
+        options=LocalOptions(fixtures=case_fixtures(root, case), llm_config=llm_config),
     )
     if hasattr(client, "stack"):
         client.stack = stack  # the scripted model reads run state
