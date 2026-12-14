@@ -5,12 +5,13 @@ and the (tenant_id, seq) primary key makes a forked chain impossible.
 """
 
 from collections.abc import Sequence
+from datetime import datetime
 
 import psycopg
 from psycopg.types.json import Jsonb
 from pydantic import JsonValue
 
-from securado.audit.writer import build_event
+from securado.audit.writer import ChainAnchor, build_event
 from securado.common.clock import Clock
 from securado.common.ids import IdFactory
 from securado.common.tenancy import TenantContext
@@ -37,6 +38,12 @@ CREATE TRIGGER audit_events_no_change BEFORE UPDATE OR DELETE ON audit_events
 DROP TRIGGER IF EXISTS audit_events_no_truncate ON audit_events;
 CREATE TRIGGER audit_events_no_truncate BEFORE TRUNCATE ON audit_events
     FOR EACH STATEMENT EXECUTE FUNCTION audit_events_append_only();
+CREATE TABLE IF NOT EXISTS audit_verifications (
+    tenant_id   text        PRIMARY KEY,
+    seq         bigint      NOT NULL CHECK (seq >= 0),
+    hash        char(64)    NOT NULL,
+    verified_at timestamptz NOT NULL
+);
 """
 
 _LAST_SQL = "SELECT event FROM audit_events WHERE tenant_id = %s ORDER BY seq DESC LIMIT 1"
@@ -45,6 +52,8 @@ _INSERT_SQL = (
     "VALUES (%s, %s, %s, %s, %s, %s)"
 )
 _READ_SQL = "SELECT event FROM audit_events WHERE tenant_id = %s ORDER BY seq"
+_READ_FROM_SQL = "SELECT event FROM audit_events WHERE tenant_id = %s AND seq >= %s ORDER BY seq"
+_TENANTS_SQL = "SELECT DISTINCT tenant_id FROM audit_events ORDER BY tenant_id"
 
 
 def ensure_schema(dsn: str) -> None:
@@ -96,3 +105,37 @@ class PostgresAuditSink:
         with psycopg.connect(self._dsn) as conn:
             rows = conn.execute(_READ_SQL, (ctx.tenant_id,)).fetchall()
         return tuple(AuditEvent.model_validate(row[0]) for row in rows)
+
+    def read_from(self, ctx: TenantContext, seq: int) -> Sequence[AuditEvent]:
+        with psycopg.connect(self._dsn) as conn:
+            rows = conn.execute(_READ_FROM_SQL, (ctx.tenant_id, seq)).fetchall()
+        return tuple(AuditEvent.model_validate(row[0]) for row in rows)
+
+    def tenants(self) -> Sequence[str]:
+        with psycopg.connect(self._dsn) as conn:
+            return tuple(str(row[0]) for row in conn.execute(_TENANTS_SQL).fetchall())
+
+
+_ANCHOR_GET = "SELECT seq, hash FROM audit_verifications WHERE tenant_id = %s"
+_ANCHOR_PUT = """
+INSERT INTO audit_verifications (tenant_id, seq, hash, verified_at) VALUES (%s, %s, %s, %s)
+ON CONFLICT (tenant_id) DO UPDATE
+SET seq = EXCLUDED.seq, hash = EXCLUDED.hash, verified_at = EXCLUDED.verified_at
+WHERE audit_verifications.seq <= EXCLUDED.seq
+"""
+
+
+class PostgresAnchorStore:
+    """Where the verify job remembers the last accepted event per tenant (ADR-0029)."""
+
+    def __init__(self, dsn: str) -> None:
+        self._dsn = dsn
+
+    def get(self, tenant_id: str) -> ChainAnchor | None:
+        with psycopg.connect(self._dsn) as conn:
+            row = conn.execute(_ANCHOR_GET, (tenant_id,)).fetchone()
+        return None if row is None else ChainAnchor(int(row[0]), str(row[1]))
+
+    def put(self, tenant_id: str, anchor: ChainAnchor, at: datetime) -> None:
+        with psycopg.connect(self._dsn) as conn:
+            conn.execute(_ANCHOR_PUT, (tenant_id, anchor.seq, anchor.hash, at))

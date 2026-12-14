@@ -1,4 +1,4 @@
-.PHONY: install dev test test-int load lint fmt typecheck eval clean
+.PHONY: install dev test test-int load lint fmt typecheck eval audit-verify clean
 
 install:
 	uv sync --all-extras
@@ -35,6 +35,11 @@ typecheck:
 EVAL_MODEL ?= scripted
 eval:
 	uv run python -m securado.evals --model $(EVAL_MODEL)
+
+# Verify every tenant's audit chain since the last run (ADR-0029); needs
+# SECURADO_DATABASE_URL. AUDIT_VERIFY_ARGS=--full re-checks from genesis.
+audit-verify:
+	uv run python -m securado.audit.verify_job $(AUDIT_VERIFY_ARGS)
 
 clean:
 	rm -rf .pytest_cache .mypy_cache .ruff_cache dist

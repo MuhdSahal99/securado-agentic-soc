@@ -46,6 +46,7 @@ SYSTEM_LOOPS = {
     "ApprovalStore.due": "sweeper; each request is resolved under its own tenant",
     "ApprovalService.sweep": "sweeper loop over ApprovalStore.due",
     "ApprovalService.status_of": "pure function of a request already read in-tenant",
+    "AuditSink.tenants": "verify job lists chains, then reads each under its own tenant",
 }
 
 

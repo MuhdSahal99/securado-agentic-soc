@@ -7,7 +7,7 @@ Every file in the repo with a one-line purpose. **(P3)** marks files added in Ph
 - `.env.example`: Documented environment variables, no secrets
 - `.gitignore`: Ignored files
 - `CLAUDE.md`: Repo rules and non-negotiables
-- `Makefile`: install, fmt, lint, test, test-int, load and eval targets
+- `Makefile`: install, fmt, lint, test, test-int, load, eval and audit-verify targets
 - `README.md`: Project overview and quick start
 - `docker-compose.yml`: Local Postgres and Redis
 - `pyproject.toml`: Dependencies and tool config (ruff, mypy, pytest)
@@ -66,8 +66,10 @@ Every file in the repo with a one-line purpose. **(P3)** marks files added in Ph
 - `docs/decisions/ADR-0026-failure-drills.md` **(P6)**: ADR-0026: failure drills, and what failure must look like
 - `docs/decisions/ADR-0027-load-tests.md` **(P6)**: ADR-0027: load tests, baseline numbers, and the fast-approval fix
 - `docs/decisions/ADR-0028-evals.md` **(P6)**: ADR-0028: evals score behaviour on a fixed dataset, with safety at zero
+- `docs/decisions/ADR-0029-audit-verify-job.md` **(P6)**: ADR-0029: audit chain verify job with anchors and an alert
 - `docs/manifest.md` **(P3)**: This file: every file with its purpose
 - `docs/phase5-summary.md` **(P5)**: Phase 5 summary: what was built, how a case flows, how to check it, known gaps
+- `docs/phase6-summary.md` **(P6)**: Phase 6 summary: what was built, what hardening found, how to check it, known gaps
 
 ## fixtures
 
@@ -91,6 +93,7 @@ Every file in the repo with a one-line purpose. **(P3)** marks files added in Ph
 - `src/securado/audit/__init__.py`: Append-only, per-tenant, hash-chained audit log
 - `src/securado/audit/hashing.py`: Hashing for the audit chain
 - `src/securado/audit/postgres.py`: PostgreSQL audit sink. Append-only is enforced by triggers in the database
+- `src/securado/audit/verify_job.py` **(P6)**: make audit-verify: incremental and full chain checks per tenant, anchors, alert
 - `src/securado/audit/writer.py`: AuditSink protocol, in-memory sink and chain verification
 - `src/securado/common/__init__.py`: Shared building blocks: ids, clock, errors, settings, tenancy, redaction
 - `src/securado/common/canonical.py`: Canonical JSON and hashing, so equal data always hashes the same
@@ -194,6 +197,8 @@ Every file in the repo with a one-line purpose. **(P3)** marks files added in Ph
 - `tests/audit/conftest.py`: Audit test fixtures
 - `tests/audit/test_audit_chain.py`: Hash-chain sealing and verification tests
 - `tests/audit/test_postgres_sink.py`: Integration tests: need a Postgres at SECURADO_DATABASE_URL (see `make dev`)
+- `tests/audit/test_verify_job.py` **(P6)**: Verify job: anchors, incremental and full checks, tampering, alerts
+- `tests/audit/test_verify_job_postgres.py` **(P6)**: Verify job on Postgres detects a tampered row (integration)
 - `tests/common/test_clock.py`: Clock tests
 - `tests/common/test_errors.py`: Error taxonomy tests
 - `tests/common/test_ids.py`: Prefixed ULID tests
