@@ -1,0 +1,24 @@
+# Hypothesis Engine stub (Phase 5): competing starting hypotheses per alert
+# family. Investigation must test each one with evidence. Reviewed like code.
+# The real engine and its contract are backlog B-003.
+version: 1.0.0
+seeds:
+  - name: identity
+    sources: [identity, azure_ad, okta]
+    hypotheses:
+      - statement: The account is compromised and someone else signed in with valid credentials.
+        confidence: 0.5
+      - statement: The sign-in is legitimate; travel, a VPN or a cloud proxy explains the location change.
+        confidence: 0.5
+  - name: endpoint
+    sources: [edr, crowdstrike, defender]
+    hypotheses:
+      - statement: Malware executed on the host and may have spread to connected hosts.
+        confidence: 0.5
+      - statement: The detection is benign, such as an admin tool or a false positive signature.
+        confidence: 0.5
+default:
+  - statement: The alert reflects malicious activity that needs a response.
+    confidence: 0.5
+  - statement: The alert is benign or a false positive.
+    confidence: 0.5

@@ -29,7 +29,7 @@ from securado.orchestrator.conditions import PATH_PATTERN, Condition
 
 NODE_ID_PATTERN = r"^[a-z][a-z0-9_]{0,62}$"
 MAX_VISITS = 5
-RESERVED_IDS = frozenset({"incident", "visits"})
+RESERVED_IDS = frozenset({"incident", "case", "hypotheses", "visits"})
 """State keys the orchestrator sets itself; a node id cannot shadow them."""
 
 

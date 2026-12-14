@@ -1,5 +1,5 @@
 {
-  "source": "siem:splunk",
+  "source": "azure_ad",
   "severity": "high",
   "dedupe_key": "impossible_travel:a.alharthy@example.com:2026-01-14T06",
   "occurred_at": "2026-01-14T06:42:10Z",

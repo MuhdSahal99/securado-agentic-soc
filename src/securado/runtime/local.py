@@ -38,9 +38,11 @@ from securado.harness.loop import AgentHarness, HarnessDeps
 from securado.harness.policy import PolicyEngine, load_policy
 from securado.harness.termination import StallConfig
 from securado.harness.tracing import RunTracer
+from securado.hypotheses.engine import StubHypothesisEngine, load_seed_config
 from securado.orchestrator.actions import ActionDeps
 from securado.orchestrator.delegation import DelegationDeps, Delegator
 from securado.orchestrator.functions import STEP_FUNCTIONS
+from securado.orchestrator.intake import IntakeDeps, IntakeService
 from securado.orchestrator.runner import Orchestrator, OrchestratorDeps
 from securado.orchestrator.workflow import WorkflowCatalog, load_workflows
 from securado.riskpulse_client.mock import MockRiskPulse
@@ -84,6 +86,7 @@ class LocalStack:
     clock: Clock
     catalog: WorkflowCatalog
     orchestrator: Orchestrator
+    intake: IntakeService
 
     def worker(self, worker_id: str = "local-worker") -> Worker:
         """A worker that drives agent and orchestrator runs on this stack."""
@@ -188,6 +191,12 @@ def build_local_stack(
             clock=clock,
         )
     )
+    hypotheses = StubHypothesisEngine(
+        load_seed_config(configs / "hypotheses" / "seeds.yaml"), ids, clock
+    )
+    intake = IntakeService(
+        IntakeDeps(executor, catalog, riskpulse, hypotheses, audit, ids, clock, opts.quotas)
+    )
     return LocalStack(
         executor,
         audit,
@@ -206,4 +215,5 @@ def build_local_stack(
         clock,
         catalog,
         orchestrator,
+        intake,
     )
