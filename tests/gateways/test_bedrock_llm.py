@@ -3,6 +3,7 @@ error sorting, residency checks, and the gateway on top. No network: the SDK's
 ``messages.create`` is replaced by a recorder that returns real SDK types."""
 
 import asyncio
+import io
 from datetime import UTC, datetime
 from pathlib import Path
 
@@ -40,6 +41,7 @@ from securado.gateways.llm.client import (
 )
 from securado.gateways.llm.gateway import LLMGateway, LLMGatewayDeps
 from securado.gateways.tool.ratelimit import InMemoryRateLimiter
+from securado.runtime.rp360_cli import bedrock_check
 
 ROOT = Path(__file__).resolve().parents[2]
 MODEL = "us.anthropic.claude-sonnet-5-5"
@@ -320,3 +322,26 @@ def test_gateway_retries_throttling_then_succeeds():
     assert out.content == "ok"
     assert len(rec.calls) == 2
     assert sleeps == [cfg.backoff(1)]
+
+
+# --- rp360_cli check ----------------------------------------------------------
+
+
+def test_check_prints_the_provider_error():
+    llm, _ = client(status_error(anthropic.PermissionDeniedError, 403))
+    config = bedrock_llm_config(Settings(**SETTINGS), ROOT / "configs")
+    out = io.StringIO()
+    assert asyncio.run(bedrock_check(llm, config, out)) == 1
+    text = out.getvalue()
+    assert "FAILED: configuration: Bedrock call failed" in text
+    assert "PermissionDeniedError (HTTP 403)" in text
+    assert "message: boom" in text
+
+
+def test_check_reports_ok():
+    llm, rec = client(sdk_message([{"type": "text", "text": "OK"}]))
+    config = bedrock_llm_config(Settings(**SETTINGS), ROOT / "configs")
+    out = io.StringIO()
+    assert asyncio.run(bedrock_check(llm, config, out)) == 0
+    assert "OK: stop_reason=end_turn reply='OK'" in out.getvalue()
+    assert rec.calls[0]["model"] == MODEL

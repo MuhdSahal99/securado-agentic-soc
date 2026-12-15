@@ -18,6 +18,15 @@ from securado.harness.loop import AgentHarness
 from securado.orchestrator.runner import Orchestrator, is_orchestration
 
 DEFAULT_MAX_RUNS = 100
+RUNS_PER_INCIDENT = 60
+"""Worker drives to allow per incident when driving a batch of incidents.
+
+One incident takes an orchestrator drive per workflow step plus one per agent
+run: about 7 when the validator agrees at once, more when it sends the verdict
+back or a run waits on an approval. DEFAULT_MAX_RUNS alone ran out after a
+handful of incidents and left the rest half done (rp360 replay scored them as
+abstain), so batch callers scale the cap with this.
+"""
 
 
 class WorkResult(Contract):
