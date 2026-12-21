@@ -24,13 +24,20 @@ only on the user's machine, so the live flow needs a command to run there.
    {approved_change, false_positive, other}. Inconclusive, disputed or failed
    runs abstain. Accuracy = match / (match + mismatch); coverage = decided /
    total. Incidents whose close code is not a known RP360 code are skipped.
-   Report: `build/rp360-replay/report.json`.
+   Report: `build/rp360-replay/report.json`. Each item carries the run's
+   outcome, its state reason and any failed agent runs with their reason;
+   the summary counts outcomes and agent failures, and a run that did not
+   finish counts as failed, not only as abstain. The worker gets
+   `RUNS_PER_INCIDENT` drives per incident (one incident takes about 7 or
+   more), so a batch is driven to the end.
 4. **`python -m securado.runtime.rp360_cli`** (`make rp360-run`,
    `make rp360-replay`): builds the local stack with Claude Sonnet on Bedrock
    and the real RP360 from settings. `run` polls the queue, works the
    incidents, and shows each open approval to the person running it, who
    approves or rejects it as the SOC L2 approver (`--approver`); without it,
-   nothing is approved. State is in memory for now.
+   nothing is approved. State is in memory for now. `check`
+   (`make rp360-check`) sends one short request to Bedrock and prints the
+   provider's own error, since the gateway logs only an error class.
 
 ## Consequences
 

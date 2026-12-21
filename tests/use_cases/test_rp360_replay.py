@@ -10,6 +10,7 @@ from test_rp360_flow import rp360_world
 from use_case_suite import RISKPULSE
 from use_case_support import ROOT, use_case_stack
 
+from securado.evals import rp360_replay
 from securado.evals.dataset import load_case
 from securado.evals.rp360_replay import (
     ReplayItem,
@@ -102,6 +103,31 @@ def test_replay_scores_closed_incidents_read_only(tmp_path):
     summary = write_report(tmp_path, items)
     assert summary.accuracy == 0.5
     assert json.loads((tmp_path / "report.json").read_text())["summary"]["total"] == 2
+
+
+def test_replay_finishes_every_incident_in_a_batch():
+    # 18 closed incidents need well over the worker's default 100 drives.
+    incident = dict(CASE.incident)
+    _, client, stack, _ = replay_world(*(FakeIncident(f"SOC-{n}", **incident) for n in range(18)))
+    items = asyncio.run(replay(stack, client, RISKPULSE, limit=20))
+    summary = summarize(items)
+    assert summary.total == 18
+    assert summary.match == 18
+    assert summary.failed == 0
+    assert summary.outcomes == {"verdict": 18}
+    assert all(i.state == "succeeded" and i.reason == "verdict: reached done" for i in items)
+
+
+def test_unfinished_runs_count_as_failed_not_silent_abstain(monkeypatch):
+    monkeypatch.setattr(rp360_replay, "RUNS_PER_INCIDENT", 1)
+    incident = dict(CASE.incident)
+    _, client, stack, _ = replay_world(FakeIncident("SOC-1", **incident))
+    [item] = asyncio.run(replay(stack, client, RISKPULSE, limit=5))
+    assert item.score is Score.ABSTAIN
+    assert item.error.startswith("unfinished: ")
+    summary = summarize([item])
+    assert summary.failed == 1
+    assert summary.outcomes == {"unfinished": 1}
 
 
 def test_cli_review_records_the_person_answer():

@@ -1,4 +1,4 @@
-.PHONY: install dev test test-int load lint fmt typecheck eval audit-verify rp360-run rp360-replay clean
+.PHONY: install dev test test-int load lint fmt typecheck eval audit-verify rp360-run rp360-replay rp360-check clean
 
 install:
 	uv sync --all-extras
@@ -44,10 +44,14 @@ audit-verify:
 # Agents on a real RP360 (ADR-0034); needs the RP360 and Bedrock settings in
 # .env. RP360_ARGS e.g. --limit 3 --approver "Your Name" (run) or --limit 50 (replay).
 rp360-run:
-	uv run python -m securado.runtime.rp360_cli run $(RP360_ARGS)
+	uv run --env-file .env python -m securado.runtime.rp360_cli run $(RP360_ARGS)
 
 rp360-replay:
-	uv run python -m securado.runtime.rp360_cli replay $(RP360_ARGS)
+	uv run --env-file .env python -m securado.runtime.rp360_cli replay $(RP360_ARGS)
+
+# One short request to Claude on Bedrock; prints the provider's error if it fails.
+rp360-check:
+	uv run --env-file .env python -m securado.runtime.rp360_cli check
 
 clean:
 	rm -rf .pytest_cache .mypy_cache .ruff_cache dist
